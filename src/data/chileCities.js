@@ -1,0 +1,68 @@
+export const chileRegions = [
+  {
+    region: "Región Metropolitana",
+    cities: [
+      "Santiago",
+      "Puente Alto",
+      "Maipú",
+      "La Florida",
+      "Las Condes",
+      "Ñuñoa",
+      "Providencia",
+      "Pudahuel",
+      "Quilicura",
+      "San Bernardo",
+    ],
+  },
+  {
+    region: "Región de La Araucanía",
+    cities: [
+      "Temuco",
+      "Padre Las Casas",
+      "Villarrica",
+      "Pucón",
+      "Angol",
+      "Victoria",
+      "Lautaro",
+      "Nueva Imperial",
+    ],
+  },
+  {
+    region: "Región de Los Ríos",
+    cities: [
+      "Valdivia",
+      "La Unión",
+      "Río Bueno",
+      "Paillaco",
+      "Panguipulli",
+      "Lanco",
+      "Máfil",
+      "Los Lagos",
+    ],
+  },
+  {
+    region: "Región de Los Lagos",
+    cities: [
+      "Puerto Montt",
+      "Puerto Varas",
+      "Osorno",
+      "Castro",
+      "Ancud",
+      "Quellón",
+      "Calbuco",
+      "Frutillar",
+      "Llanquihue",
+      "Chonchi",
+    ],
+  },
+  {
+    region: "Región de Aysén",
+    cities: [
+      "Coyhaique",
+      "Puerto Aysén",
+      "Chile Chico",
+      "Cochrane",
+      "Puerto Cisnes",
+    ],
+  },
+];
