@@ -1,7 +1,7 @@
-// Piezas de interfaz que comparten "Mis partidos" y "Mis reservas".
+// Piezas de interfaz que comparten varias pantallas.
 import { useState } from "react";
-import { IconoChevron } from "./iconos";
-import { ESTILO_DEPORTE, tipoDeporte } from "../lib/deportes";
+import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj } from "./iconos";
+import { DEPORTES, ESTILO_DEPORTE, fechaCorta, horario, tipoDeporte, yaPaso } from "../lib/deportes";
 
 export function EncabezadoPantalla({ titulo, onVolver }) {
   return (
@@ -55,6 +55,75 @@ export function FotoDeporte({ deporte }) {
         </div>
       )}
     </div>
+  );
+}
+
+export function FiltroDeportes({ filtro, onCambiar, className = "" }) {
+  return (
+    <div role="group" aria-label="Filtrar por deporte" className={`flex gap-2 overflow-x-auto sin-scroll ${className}`}>
+      {DEPORTES.map((d) => (
+        <button
+          key={d.id}
+          onClick={() => onCambiar(d.id)}
+          aria-pressed={filtro === d.id}
+          className={`shrink-0 px-4 py-2 rounded-full text-[15px] transition focus-visible:outline-2 focus-visible:outline-[#e8b65a] ${
+            filtro === d.id ? "bg-[#e8b65a] text-black font-semibold" : "text-zinc-300 hover:text-white"
+          }`}
+        >
+          {d.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TarjetaPartido({ partido, nota, onAbrir }) {
+  const inscritos = partido.match_participants?.length ?? 0;
+  const pasado = yaPaso(partido.match_date);
+  const completo = inscritos >= partido.max_players;
+
+  let chip = { texto: "Disponible", color: "bg-emerald-500/15 text-emerald-300" };
+  if (pasado) chip = { texto: "Finalizado", color: "bg-white/10 text-zinc-300" };
+  else if (completo) chip = { texto: "Completo", color: "bg-[#e8b65a]/15 text-[#f6cf86]" };
+
+  return (
+    <button
+      onClick={() => onAbrir(partido)}
+      className={`block w-full rounded-2xl border border-white/10 bg-[#1a1815] p-4 text-left hover:border-[#e8b65a]/40 focus-visible:outline-2 focus-visible:outline-[#e8b65a] ${
+        pasado ? "opacity-60" : ""
+      }`}
+    >
+      <div className="flex gap-4">
+        <FotoDeporte deporte={partido.sport} />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[17px] font-medium leading-snug break-words">{partido.sport}</h2>
+          <p className="mt-0.5 text-sm text-zinc-400 break-words">
+            {[partido.location_text, partido.city].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 space-y-2 text-[15px] text-zinc-200">
+        <p className="flex items-center gap-3">
+          <IconoCalendario className="w-5 h-5 shrink-0 text-zinc-400" />
+          {fechaCorta(partido.match_date)}
+        </p>
+        <p className="flex items-center gap-3">
+          <IconoReloj className="w-5 h-5 shrink-0 text-zinc-400" />
+          {horario(partido.start_time, partido.end_time)}
+        </p>
+        <p className="flex items-center gap-3">
+          <IconoGrupo className="w-5 h-5 shrink-0 text-zinc-400" />
+          {inscritos} / {partido.max_players} jugadores
+        </p>
+      </div>
+
+      <div className="mt-4 flex items-center gap-2">
+        <span className={`rounded-full px-3 py-1 text-sm ${chip.color}`}>{chip.texto}</span>
+        {nota && <span className="text-sm text-zinc-400">{nota}</span>}
+        <IconoChevron dir="right" className="ml-auto w-5 h-5 text-zinc-400" />
+      </div>
+    </button>
   );
 }
 

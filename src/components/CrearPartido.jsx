@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import BarraInferior from "./BarraInferior";
+import CampoUbicacion from "./CampoUbicacion";
 import { IconoCalendario, IconoChevron, IconoMas, IconoPin } from "./iconos";
 import { ESTILO_DEPORTE, etiquetaDia, fechaLocal, tipoDeporte } from "../lib/deportes";
 import { formatoCLP, miles } from "../lib/formato";
 import { chileRegions } from "../data/chileCities";
+import { CANCHAS } from "../data/canchas";
 
 const OPCIONES_DEPORTE = ["Fútbol", "Fútbol 7", "Básquet", "Vóley", "Pádel", "Tenis"];
 const MIN_JUGADORES = 2;
@@ -111,6 +113,7 @@ const claseCampo =
 /* ---------------------------- Pantalla ---------------------------- */
 export default function CrearPartido({
   ciudadInicial,
+  lugarInicial, // { nombre, ciudad, punto } al venir desde el mapa, o null
   onVolver,
   onPublicar,
   navegacion,
@@ -119,8 +122,11 @@ export default function CrearPartido({
   const [fecha, setFecha] = useState("");
   const [inicio, setInicio] = useState("");
   const [fin, setFin] = useState("");
-  const [ciudad, setCiudad] = useState(ciudadInicial || "");
-  const [lugar, setLugar] = useState("");
+  const [ciudad, setCiudad] = useState(lugarInicial?.ciudad || ciudadInicial || "");
+  const [lugar, setLugar] = useState(lugarInicial?.nombre || "");
+  const [punto, setPunto] = useState(lugarInicial?.punto || null); // [lng, lat], opcional
+  // Nombre de la cancha conocida que puso el punto ("" si lo marcó la persona).
+  const [cancha, setCancha] = useState(lugarInicial?.nombre || "");
   const [jugadores, setJugadores] = useState(10);
   const [juego, setJuego] = useState(true); // quien crea también ocupa un cupo
   const [precio, setPrecio] = useState(""); // solo dígitos, en pesos
@@ -141,6 +147,37 @@ export default function CrearPartido({
   const grupoQuienes = jugadores >= MIN_JUGADORES && precio !== "";
   const completos = [grupoCuando, grupoDonde, grupoQuienes].filter(Boolean).length;
   const listo = completos === 3;
+
+  const conocidas = CANCHAS.filter((c) => c.ciudad === ciudad);
+
+  const elegirCancha = (c) => {
+    setLugar(c.nombre);
+    setPunto(c.punto);
+    setCancha(c.nombre);
+  };
+
+  // Otra comuna: el punto anterior ya no sirve.
+  const cambiarCiudad = (valor) => {
+    setCiudad(valor);
+    setPunto(null);
+    if (cancha) setLugar("");
+    setCancha("");
+  };
+
+  // Si se cambia el nombre de una cancha conocida por otro, su punto deja de valer.
+  // Agregarle algo ("Estadio El Alto, cancha 2") lo conserva.
+  const escribirLugar = (valor) => {
+    setLugar(valor);
+    if (cancha && !valor.startsWith(cancha)) {
+      setPunto(null);
+      setCancha("");
+    }
+  };
+
+  const marcarPunto = (nuevo) => {
+    setPunto(nuevo);
+    setCancha("");
+  };
 
   const cuposLibres = jugadores - (juego ? 1 : 0);
 
@@ -172,6 +209,7 @@ export default function CrearPartido({
       description: descripcion.trim(),
       precio: Number(precio),
       juego,
+      punto,
     });
     setEnviando(false);
     if (mensajeError) setError(mensajeError);
@@ -282,7 +320,7 @@ export default function CrearPartido({
             >
               <label className="block text-sm text-zinc-400">
                 Comuna
-                <select value={ciudad} onChange={(e) => setCiudad(e.target.value)} className={`${claseCampo} mt-1`}>
+                <select value={ciudad} onChange={(e) => cambiarCiudad(e.target.value)} className={`${claseCampo} mt-1`}>
                   <option value="">Elige una comuna</option>
                   {chileRegions.map((r) => (
                     <optgroup key={r.region} label={r.region}>
@@ -293,15 +331,38 @@ export default function CrearPartido({
                   ))}
                 </select>
               </label>
+              {conocidas.length > 0 && (
+                <div>
+                  <p className="text-sm text-zinc-400">Canchas conocidas</p>
+                  <div className="mt-2 flex gap-2 overflow-x-auto sin-scroll pb-1">
+                    {conocidas.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => elegirCancha(c)}
+                        aria-pressed={cancha === c.nombre}
+                        className={`shrink-0 rounded-full border px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e8b65a] ${
+                          cancha === c.nombre
+                            ? "border-[#e8b65a] bg-[#e8b65a] text-black font-medium"
+                            : "border-white/10 text-zinc-200 hover:border-[#e8b65a]/50"
+                        }`}
+                      >
+                        {c.nombre}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <label className="block text-sm text-zinc-400">
                 Cancha o recinto
                 <input
                   value={lugar}
-                  onChange={(e) => setLugar(e.target.value)}
+                  onChange={(e) => escribirLugar(e.target.value)}
                   placeholder="Ej: Parque Central"
                   className={`${claseCampo} mt-1 placeholder:text-zinc-600`}
                 />
               </label>
+              <CampoUbicacion ciudad={ciudad} punto={punto} onCambiar={marcarPunto} />
             </FilaDesplegable>
           </div>
 

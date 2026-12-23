@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj } from "./iconos";
+import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj, IconoRuta } from "./iconos";
 import { AccionConfirmada } from "./piezas";
 import { ESTILO_DEPORTE, etiquetaDia, horario, tipoDeporte, yaPaso } from "../lib/deportes";
 import { formatoCLP } from "../lib/formato";
+import { enlaceComoLlegar, puntoDe } from "../lib/geo";
 
 const IconoNota = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -69,6 +70,7 @@ export default function DetallePartido({
   const estilo = ESTILO_DEPORTE[tipoDeporte(partido.sport)];
   const cupos = Math.max(0, partido.max_players - participantes.length);
   const yaEstoy = participantes.some((p) => p.user_id === usuarioId);
+  const punto = puntoDe(partido);
   const finalizado = yaPaso(partido.match_date);
   const soyOrganizador = partido.creator_id === usuarioId;
   const enlace = `https://ltsport.cl/match/${partido.invite_code}`;
@@ -131,6 +133,17 @@ export default function DetallePartido({
         <p className="mt-1 text-[15px] text-zinc-400 break-words">
           {[partido.location_text, partido.city].filter(Boolean).join(" - ")}
         </p>
+        {punto && (
+          <a
+            href={enlaceComoLlegar(punto)}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#e8b65a]/50 px-4 py-2 text-[15px] text-[#f6cf86] hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+          >
+            <IconoRuta className="w-5 h-5" />
+            Cómo llegar
+          </a>
+        )}
         {(soyOrganizador || yaEstoy) && (
           <p className="mt-2 text-sm text-[#e8b65a]">
             {soyOrganizador && yaEstoy

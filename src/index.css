@@ -50,6 +50,19 @@
   border-radius: 12px;
 }
 
+.pin-partido .pin-cantidad {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #f4f4f5;
+  color: #0d0c0a;
+  font: 600 12px/20px Outfit, sans-serif;
+  text-align: center;
+}
+
 .pin-yo {
   width: 18px;
   height: 18px;
@@ -57,18 +70,6 @@
   background: #2f9bff;
   border: 3px solid #0d0c0a;
   box-shadow: 0 0 0 2px #e8b65a, 0 0 18px 4px rgba(47, 155, 255, 0.55);
-}
-
-/* Atribución de OpenStreetMap/CARTO discreta y oscura */
-.maplibregl-ctrl-attrib {
-  background: rgba(13, 12, 10, 0.7) !important;
-  color: #8c8270;
-}
-.maplibregl-ctrl-attrib a {
-  color: #b8ab92 !important;
-}
-.maplibregl-ctrl-attrib-button {
-  filter: invert(1) opacity(0.6);
 }
 
 /* ---------- Crear partido: el último punto "late" cuando todo está listo ---------- */

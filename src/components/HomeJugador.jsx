@@ -2,9 +2,9 @@ import { Suspense, lazy, useMemo, useState } from "react";
 import SelectorCiudad from "./SelectorCiudad";
 import Notificaciones from "./Notificaciones";
 import BarraInferior from "./BarraInferior";
+import { FiltroDeportes } from "./piezas";
 import { IconoCampana, IconoChevron, IconoMas, IconoPin } from "./iconos";
 import {
-  DEPORTES,
   ESTILO_DEPORTE,
   cumpleFiltro,
   etiquetaDia,
@@ -92,11 +92,13 @@ function TarjetaPartido({ partido, onAbrir }) {
 export default function HomeJugador({
   profile,
   partidos,
+  recintos,
   cargando,
   onCrearPartido,
   navegacion,
   onAbrirPartido,
   onBuscarCancha,
+  onVerRecinto,
   onCerrarSesion,
 }) {
   // Qué se muestra dentro del Home: "inicio", "notificaciones" o "mapa".
@@ -140,11 +142,13 @@ export default function HomeJugador({
       >
         <SeccionMapa
           ciudadInicial={ciudad}
-          partidosReales={partidos}
+          partidos={partidos}
+          recintos={recintos}
           onVolver={() => setVista("inicio")}
           onPerfil={navegacion.onPerfil}
           onCrearPartido={onCrearPartido}
           onAbrirPartido={onAbrirPartido}
+          onVerRecinto={onVerRecinto}
         />
       </Suspense>
     );
@@ -179,28 +183,7 @@ export default function HomeJugador({
         </h1>
 
         {/* Filtros por deporte */}
-        <nav
-          aria-label="Filtrar por deporte"
-          className="mt-6 -mx-6 px-6 flex gap-2 overflow-x-auto sin-scroll"
-        >
-          {DEPORTES.map((d) => {
-            const activo = filtro === d.id;
-            return (
-              <button
-                key={d.id}
-                onClick={() => setFiltro(d.id)}
-                aria-pressed={activo}
-                className={`shrink-0 px-4 py-2 rounded-full text-[15px] transition focus-visible:outline-2 focus-visible:outline-[#e8b65a] ${
-                  activo
-                    ? "bg-[#e8b65a] text-black font-semibold"
-                    : "text-zinc-300 hover:text-white"
-                }`}
-              >
-                {d.label}
-              </button>
-            );
-          })}
-        </nav>
+        <FiltroDeportes filtro={filtro} onCambiar={setFiltro} className="mt-6 -mx-6 px-6" />
 
         {/* Partidos cercanos */}
         <section className="mt-8" aria-labelledby="titulo-cercanos">
@@ -239,7 +222,7 @@ export default function HomeJugador({
 
         {/* Acción principal */}
         <button
-          onClick={onCrearPartido}
+          onClick={() => onCrearPartido()}
           className="mt-8 w-full flex items-center justify-center gap-3 py-4 rounded-2xl border border-[#e8b65a]/50 bg-gradient-to-b from-[#2a2316] to-[#17140f] text-[#f6cf86] text-lg shadow-[0_0_30px_-10px_rgba(232,182,90,0.5)] hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
         >
           <IconoMas className="w-6 h-6" />

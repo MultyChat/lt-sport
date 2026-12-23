@@ -1,23 +1,11 @@
 import { useMemo, useState } from "react";
 import MapaLibre from "./MapaLibre";
-import {
-  CIUDADES_MAPA,
-  NOMBRES_CIUDADES_MAPA,
-  ciudadDelMapa,
-  distanciaMetros,
-  minutosCaminando,
-  partidosEjemplo,
-  ubicarPartidoReal,
-} from "../../data/mapaCiudades";
-import {
-  DEPORTES,
-  ESTILO_DEPORTE,
-  cumpleFiltro,
-  etiquetaDia,
-  normalizar,
-  tipoDeporte,
-} from "../../lib/deportes";
-import { IconoCasa, IconoChevron, IconoMas, IconoPersona } from "../iconos";
+import Creditos from "./Creditos";
+import { CIUDADES_MAPA, RADIO_CIUDAD_M, ZOOM_CIUDAD, centroDe, ciudadDelMapa } from "../../data/mapaCiudades";
+import { armarLugares } from "../../data/lugares";
+import { DEPORTES, cumpleFiltro, etiquetaDia, normalizar } from "../../lib/deportes";
+import { distanciaMetros, enlaceComoLlegar, pedirUbicacion, textoDistancia } from "../../lib/geo";
+import { IconoCasa, IconoChevron, IconoLupa, IconoMas, IconoMira, IconoPersona, IconoRuta } from "../iconos";
 
 const IconoFiltros = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
@@ -27,60 +15,87 @@ const IconoFiltros = ({ className }) => (
   </svg>
 );
 
-const IconoLupa = ({ className }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="m16 16 4 4" />
-  </svg>
-);
+const vistaDe = (ciudad) => ({ centro: centroDe(ciudad), zoom: ZOOM_CIUDAD });
 
 export default function SeccionMapa({
   ciudadInicial,
-  partidosReales,
+  partidos,
+  recintos,
   onVolver,
   onPerfil,
   onCrearPartido,
   onAbrirPartido,
+  onVerRecinto,
 }) {
-  const [ciudad, setCiudad] = useState(ciudadDelMapa(ciudadInicial) || "Temuco");
+  const [ciudad, setCiudad] = useState(ciudadDelMapa(ciudadInicial) || CIUDADES_MAPA[0]);
+  const [vista, setVista] = useState(() => vistaDe(ciudad));
   const [filtro, setFiltro] = useState("todos");
   const [verFiltros, setVerFiltros] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [seleccionadoId, setSeleccionadoId] = useState(null);
+  const [yo, setYo] = useState(null); // ubicación real, solo si la persona la comparte
+  const [ubicando, setUbicando] = useState(false);
+  const [aviso, setAviso] = useState("");
 
-  const { centro, zoom } = CIUDADES_MAPA[ciudad];
+  const todos = useMemo(() => armarLugares(recintos, partidos), [recintos, partidos]);
 
-  // Partidos reales (posición aproximada) + ejemplos, solo de la ciudad elegida.
-  const puntos = useMemo(() => {
-    const reales = partidosReales.map(ubicarPartidoReal).filter(Boolean);
+  // Lugares de la ciudad elegida. Con ubicación: del más cercano al más lejano.
+  // Sin ella: primero los que tienen partidos.
+  const lugares = useMemo(() => {
     const texto = normalizar(busqueda.trim());
-    return [...reales, ...partidosEjemplo()]
-      .filter((p) => p.city === ciudad)
-      .filter((p) => cumpleFiltro(filtro, p.sport))
+    const centro = centroDe(ciudad);
+    return todos
+      .filter((l) => distanciaMetros(centro, l.punto) <= RADIO_CIUDAD_M)
       .filter(
-        (p) =>
-          !texto ||
-          normalizar(`${p.sport} ${p.location_text}`).includes(texto)
+        (l) =>
+          filtro === "todos" ||
+          [...l.deportes, ...l.partidos.map((p) => p.sport)].some((d) => cumpleFiltro(filtro, d))
       )
-      .map((p) => ({ ...p, metros: distanciaMetros(centro, p.coords) }))
-      .sort((a, b) => a.metros - b.metros);
-  }, [partidosReales, ciudad, filtro, busqueda, centro]);
+      .filter(
+        (l) =>
+          !texto ||
+          normalizar([l.nombre, l.direccion, ...l.deportes, ...l.partidos.map((p) => p.sport)].join(" ")).includes(texto)
+      )
+      .map((l) => ({ ...l, metros: distanciaMetros(yo ?? centro, l.punto) }))
+      .sort((a, b) => (yo ? 0 : b.partidos.length - a.partidos.length) || a.metros - b.metros);
+  }, [todos, ciudad, filtro, busqueda, yo]);
 
-  // El seleccionado; si no hay, el más cercano.
-  const seleccionado = puntos.find((p) => p.id === seleccionadoId) || puntos[0];
+  const seleccionado = lugares.find((l) => l.id === seleccionadoId) || lugares[0];
 
   const cambiarCiudad = (c) => {
     setCiudad(c);
+    setVista(vistaDe(c));
     setSeleccionadoId(null);
+    setAviso("");
+  };
+
+  const ubicarme = async () => {
+    setUbicando(true);
+    setAviso("");
+    try {
+      const punto = await pedirUbicacion();
+      setYo(punto);
+      setSeleccionadoId(null);
+      const cerca = CIUDADES_MAPA.find((c) => distanciaMetros(centroDe(c), punto) <= RADIO_CIUDAD_M);
+      if (cerca) {
+        setCiudad(cerca);
+        setVista({ centro: punto, zoom: 14 });
+      } else {
+        setAviso("Estás fuera de Temuco y Quellón, por ahora las únicas ciudades del mapa.");
+      }
+    } catch (e) {
+      setAviso(e.message);
+    }
+    setUbicando(false);
   };
 
   return (
     <div className="fixed inset-0 bg-[#0d0c0a] text-white font-display overflow-hidden">
       {/* Mapa de fondo */}
       <MapaLibre
-        centro={centro}
-        zoom={zoom}
-        partidos={puntos}
+        vista={vista}
+        lugares={lugares}
+        yo={yo}
         seleccionadoId={seleccionado?.id}
         onSeleccionar={setSeleccionadoId}
       />
@@ -124,9 +139,9 @@ export default function SeccionMapa({
             />
           </label>
 
-          {/* Ciudades del mapa */}
+          {/* Ciudades del mapa y ubicación */}
           <div className="mt-3 flex gap-2" role="group" aria-label="Ciudad del mapa">
-            {NOMBRES_CIUDADES_MAPA.map((c) => (
+            {CIUDADES_MAPA.map((c) => (
               <button
                 key={c}
                 onClick={() => cambiarCiudad(c)}
@@ -140,7 +155,20 @@ export default function SeccionMapa({
                 {c}
               </button>
             ))}
+            <button
+              onClick={ubicarme}
+              disabled={ubicando}
+              className="ml-auto flex items-center gap-1.5 rounded-full border border-white/10 bg-[#1a1815]/80 px-3 py-1.5 text-sm text-[#e8b65a] backdrop-blur focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+            >
+              <IconoMira className="w-4 h-4" />
+              {ubicando ? "Buscando…" : "Mi ubicación"}
+            </button>
           </div>
+          {aviso && (
+            <p role="alert" className="mt-3 rounded-xl bg-[#1a1815]/95 px-3 py-2 text-sm text-[#f6cf86]">
+              {aviso}
+            </p>
+          )}
 
           {/* Filtros por deporte (se abren con el botón de arriba) */}
           {verFiltros && (
@@ -167,76 +195,88 @@ export default function SeccionMapa({
         </div>
       </div>
 
-      {/* Parte de abajo: tarjeta del partido + barra */}
+      {/* Parte de abajo: tarjeta del lugar + barra */}
       <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none">
-        <div className="max-w-md mx-auto px-4 pb-3 pointer-events-auto">
+        <div className="max-w-md mx-auto px-4 pb-8 pointer-events-auto">
+          <Creditos className="mb-1 text-right" />
           {seleccionado ? (
-            <TarjetaMapa
-              partido={seleccionado}
-              onAbrir={() => onAbrirPartido(seleccionado)}
+            <TarjetaLugar
+              lugar={seleccionado}
+              conDistancia={Boolean(yo)}
+              onAbrirPartido={onAbrirPartido}
+              onCrear={() =>
+                onCrearPartido({ nombre: seleccionado.nombre, ciudad: seleccionado.ciudad, punto: seleccionado.punto })
+              }
+              onVerCanchas={seleccionado.recinto ? () => onVerRecinto(seleccionado.recinto) : null}
             />
           ) : (
             <div className="rounded-3xl border border-white/10 bg-[#1a1815]/95 backdrop-blur p-5 text-center">
-              <p className="text-zinc-300">No hay partidos con ese filtro en {ciudad}.</p>
+              <p className="text-zinc-300">No encontramos canchas con ese filtro en {ciudad}.</p>
             </div>
           )}
         </div>
 
-        <BarraMapa
-          onInicio={onVolver}
-          onCrear={onCrearPartido}
-          onPerfil={onPerfil}
-        />
+        <BarraMapa onInicio={onVolver} onCrear={() => onCrearPartido()} onPerfil={onPerfil} />
       </div>
     </div>
   );
 }
 
-function TarjetaMapa({ partido, onAbrir }) {
-  const estilo = ESTILO_DEPORTE[tipoDeporte(partido.sport)];
-  const minutos = minutosCaminando(partido.metros);
+const claseSecundario =
+  "flex-1 rounded-xl border border-white/10 py-2.5 text-[15px] text-zinc-200 hover:border-[#e8b65a]/50 focus-visible:outline-2 focus-visible:outline-[#e8b65a]";
+
+function TarjetaLugar({ lugar, conDistancia, onAbrirPartido, onCrear, onVerCanchas }) {
+  const detalle = [lugar.direccion || lugar.ciudad, lugar.deportes.join(", ")].filter(Boolean).join(" · ");
 
   return (
-    <article className="relative rounded-3xl border border-white/10 bg-[#1a1815]/95 backdrop-blur p-3 shadow-2xl shadow-black/60">
-      <span className="absolute left-1/2 -translate-x-1/2 top-1.5 w-10 h-1 rounded-full bg-white/15" aria-hidden="true" />
-      <div className="flex items-center gap-3 pt-2">
-        <div className="shrink-0 w-20 h-20 rounded-2xl overflow-hidden">
-          {estilo.foto ? (
-            <img src={estilo.foto} alt="" className="w-full h-full object-cover scale-110" />
-          ) : (
-            <div className={`w-full h-full bg-gradient-to-br ${estilo.fondo} flex items-center justify-center text-3xl`}>
-              <span aria-hidden="true">{estilo.emoji}</span>
-            </div>
-          )}
+    <article className="rounded-3xl border border-white/10 bg-[#1a1815]/95 backdrop-blur p-4 shadow-2xl shadow-black/60">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-[17px] font-medium leading-snug break-words">{lugar.nombre}</h2>
+          <p className="mt-0.5 text-sm text-zinc-400 break-words">{detalle}</p>
         </div>
-
-        <div className="flex-1 min-w-0">
-          <h2 className="text-[17px] font-medium truncate">Partido de {estilo.nombre}</h2>
-          <p className="mt-1 text-sm truncate">
-            <span className="text-[#e8b65a]">A {minutos} min</span>
-            <span className="text-zinc-400"> · {partido.location_text}</span>
+        {conDistancia && (
+          <p className="shrink-0 text-right text-sm text-[#e8b65a]">
+            {textoDistancia(lugar.metros)}
+            <span className="block text-xs text-zinc-500">en línea recta</span>
           </p>
-          <p className="mt-1 text-xs text-zinc-500 truncate">
-            {etiquetaDia(partido.match_date)}
-            {partido.start_time ? ` · ${partido.start_time.slice(0, 5)}` : ""}
-            {` · ${partido.inscritos}/${partido.max_players} jugadores`}
-          </p>
-          {(partido.ejemplo || partido.aproximado) && (
-            <p className="mt-1 text-[11px] text-zinc-500">
-              {partido.ejemplo ? "Partido de ejemplo" : "Ubicación aproximada"}
-            </p>
-          )}
-        </div>
-
-        {!partido.ejemplo && (
-          <button
-            onClick={onAbrir}
-            aria-label={`Ver detalle del partido de ${estilo.nombre}`}
-            className="shrink-0 w-12 h-12 rounded-2xl bg-gradient-to-b from-[#f6cf86] to-[#d99a3e] text-black flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b65a]"
-          >
-            <IconoChevron dir="right" className="w-6 h-6" />
-          </button>
         )}
+      </div>
+
+      {lugar.partidos.length > 0 && (
+        <ul className="mt-3 max-h-28 overflow-y-auto divide-y divide-white/10 border-y border-white/10">
+          {lugar.partidos.map((p) => (
+            <li key={p.id}>
+              <button
+                onClick={() => onAbrirPartido(p)}
+                className="flex w-full items-center gap-2 py-2.5 text-left text-[15px] text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e8b65a]"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {p.sport} · {etiquetaDia(p.match_date)}
+                  {p.start_time ? ` · ${p.start_time.slice(0, 5)}` : ""}
+                </span>
+                <span className="shrink-0 text-sm text-zinc-400">
+                  {p.match_participants?.length ?? 0}/{p.max_players}
+                </span>
+                <IconoChevron dir="right" className="w-4 h-4 shrink-0 text-zinc-400" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <a
+        href={enlaceComoLlegar(lugar.punto)}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#f6cf86] to-[#d99a3e] py-2.5 text-[15px] font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b65a]"
+      >
+        <IconoRuta className="w-5 h-5" />
+        Cómo llegar
+      </a>
+      <div className="mt-2 flex gap-2">
+        <button onClick={onCrear} className={claseSecundario}>Crear partido aquí</button>
+        {onVerCanchas && <button onClick={onVerCanchas} className={claseSecundario}>Ver canchas</button>}
       </div>
     </article>
   );

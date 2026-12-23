@@ -6,6 +6,9 @@ import CrearPartido from "./components/CrearPartido";
 import DetallePartido from "./components/DetallePartido";
 import MisReservas from "./components/MisReservas";
 import MisPartidos from "./components/MisPartidos";
+import Explorar from "./components/Explorar";
+import MiRecinto from "./components/MiRecinto";
+import { fechaLocal } from "./lib/deportes";
 import BarraInferior from "./components/BarraInferior";
 
 function App() {
@@ -18,10 +21,6 @@ function App() {
   const [role, setRole] = useState("player");
   const [region, setRegion] = useState("");
 
-  const [venueName, setVenueName] = useState("");
-  const [venueAddress, setVenueAddress] = useState("");
-  const [venuePhone, setVenuePhone] = useState("");
-  const [venueDescription, setVenueDescription] = useState("");
 
   const [courtName, setCourtName] = useState("");
   const [courtSport, setCourtSport] = useState("");
@@ -65,6 +64,9 @@ function App() {
   const [pestanaPartidos, setPestanaPartidos] = useState("organizo");
   const [detalleDesde, setDetalleDesde] = useState("home");
   const [homeMatches, setHomeMatches] = useState([]);
+  const [mapVenues, setMapVenues] = useState([]); // recintos para el mapa
+  const [myVenue, setMyVenue] = useState(null);
+  const [lugarNuevo, setLugarNuevo] = useState(null); // lugar elegido en el mapa al crear un partido
   const [homeLoading, setHomeLoading] = useState(false);
 
   // Al cambiar de pantalla, partir desde arriba.
@@ -98,7 +100,16 @@ function App() {
       setHomeMatches(data || []);
     };
 
+    const cargarRecintosMapa = async () => {
+      const { data } = await supabase
+        .from("venues")
+        .select("*, courts ( sport, is_active )")
+        .eq("status", "active");
+      if (data) setMapVenues(data);
+    };
+
     cargarPartidosHome();
+    cargarRecintosMapa();
   }, [user, screen, profile]);
 
   useEffect(() => {
@@ -240,6 +251,9 @@ function App() {
   const handleCreateMatch = async (datos) => {
     const inviteCode = crypto.randomUUID().slice(0, 8);
 
+    const fila = {};
+    if (datos.punto) [fila.lng, fila.lat] = datos.punto; // migración 003
+
     const { data: creado, error } = await supabase.from("matches").insert([
       {
         creator_id: user.id,
@@ -252,6 +266,7 @@ function App() {
         max_players: datos.max_players,
         description: datos.description,
         court_price: datos.precio,
+        ...fila,
         invite_code: inviteCode,
         status: "active",
       },
@@ -278,40 +293,49 @@ function App() {
   };
 
 
-  const saveVenue = async () => {
+  const openMyVenue = async () => {
+    const { data, error } = await supabase
+      .from("venues")
+      .select("*")
+      .eq("owner_id", user.id)
+      .order("created_at", { ascending: true })
+      .limit(1);
 
-  if (!venueName || !cityProfile) {
-    alert("Completa nombre y comuna");
-    return;
-  }
+    if (error) {
+      alert("Error cargando tu recinto: " + error.message);
+      return;
+    }
 
-  const { error } = await supabase
-    .from("venues")
-    .insert([
+    setMyVenue(data[0] ?? null);
+    setScreen("myVenue");
+  };
+
+  // Devuelven un mensaje de error, o null si salió bien.
+  const saveVenue = async ({ punto, ...datos }) => {
+    const { error } = await supabase.from("venues").insert([
       {
+        ...datos,
+        ...(punto ? { lng: punto[0], lat: punto[1] } : {}),
         owner_id: user.id,
-        name: venueName,
-        city: cityProfile,
-        address: venueAddress,
-        phone: venuePhone,
-        description: venueDescription,
         status: "active",
       },
     ]);
 
-  if (error) {
-    alert("Error guardando recinto: " + error.message);
-    return;
-  }
+    if (error) return "No pudimos guardar el recinto: " + error.message;
 
-  alert("Recinto guardado 🔥");
+    await openMyVenue();
+    return null;
+  };
 
-  setScreen("home");
-
-  setVenueName("");
-  setVenueAddress("");
-  setVenuePhone("");
-  setVenueDescription("");
+  // Usa la función ubicar_recinto (supabase/migraciones/003_ubicaciones.sql).
+  const locateVenue = async (recinto, punto) => {
+    const { error } = await supabase.rpc("ubicar_recinto", {
+      p_recinto: recinto.id,
+      p_lat: punto?.[1] ?? null,
+      p_lng: punto?.[0] ?? null,
+    });
+    if (!error) return null;
+    return error.code === "P0001" ? error.message : "No pudimos guardar la ubicación. Inténtalo más tarde.";
   };
 
   const saveCourt = async () => {
@@ -645,6 +669,18 @@ const fetchAvailableVenues = async () => {
   setScreen("searchVenues");
 };
 
+// Desde el mapa: "Volver" lleva a la lista de recintos, así que hay que dejarla cargada.
+const openVenueFromMap = (venue) => {
+  setAvailableVenues(mapVenues);
+  openVenueCourts(venue);
+};
+
+// "lugar" llega solo cuando se crea desde una cancha del mapa.
+const openCreateMatch = (lugar = null) => {
+  setLugarNuevo(lugar);
+  setScreen("createMatch");
+};
+
 const openVenueCourts = async (venue) => {
   setSelectedVenue(venue);
 
@@ -937,7 +973,8 @@ const fetchPublicMatches = async () => {
               )
             `)
     .eq("status", "active")
-    .order("created_at", { ascending: false });
+    .gte("match_date", fechaLocal(new Date())) // los que ya pasaron no se exploran
+    .order("match_date", { ascending: true });
 
   if (error) {
     alert("Error cargando partidos");
@@ -1207,6 +1244,7 @@ const fetchParticipants = async (matchId) => {
  if (screen === "createMatch") {
   return (
     <CrearPartido
+      lugarInicial={lugarNuevo}
       ciudadInicial={profile?.city}
       onVolver={() => setScreen("home")}
       onPublicar={handleCreateMatch}
@@ -1225,7 +1263,7 @@ const fetchParticipants = async (matchId) => {
       onPestana={setPestanaPartidos}
       onVolver={() => setScreen("home")}
       onAbrir={openMatchDetail}
-      onCrear={() => setScreen("createMatch")}
+      onCrear={() => openCreateMatch()}
       onExplorar={fetchPublicMatches}
     />
   );
@@ -1233,80 +1271,13 @@ const fetchParticipants = async (matchId) => {
 
 if (screen === "publicMatches") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-      <div className="max-w-md mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Explorar partidos
-          </h1>
-          <p className="text-zinc-400 mt-2">
-            Encuentra partidos disponibles en tu comunidad.
-          </p>
-        </div>
-
-        {publicMatches.length === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">No hay partidos disponibles</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {publicMatches.map((match) => {
-              const currentPlayers = match.match_participants.length;
-              const isMatchFull = currentPlayers >= match.max_players;
-
-              return (
-                <div
-                  key={match.id}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-                >
-                  <div className="flex justify-between items-start gap-4">
-                    <div>
-                      <h3 className="text-xl font-bold text-yellow-500">
-                        {match.sport}
-                      </h3>
-                      <p className="text-zinc-300 mt-1">{match.city}</p>
-                    </div>
-
-                    <span
-                      className={`text-xs px-3 py-1 rounded-full ${
-                        isMatchFull
-                          ? "bg-red-600 text-white"
-                          : "bg-yellow-500 text-black"
-                      }`}
-                    >
-                      {isMatchFull ? "Completo" : "Disponible"}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-sm text-zinc-300">
-                    <p>📍 {match.location_text}</p>
-                    <p>📅 {match.match_date}</p>
-                    <p>⏰ {match.start_time}</p>
-                    <p>
-                      👥 {currentPlayers} / {match.max_players} jugadores
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={() => openMatchDetail(match)}
-                    className="w-full mt-5 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                  >
-                    Ver detalle
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-      </div>
-    </div>
+    <Explorar
+      partidos={publicMatches}
+      usuarioId={user.id}
+      onVolver={() => setScreen("home")}
+      onAbrir={openMatchDetail}
+      onCrear={() => openCreateMatch()}
+    />
   );
 }
 
@@ -1426,105 +1397,14 @@ if (screen === "matchDetail" && selectedMatch) {
 
 if (screen === "myVenue") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Mi recinto
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Configura la información principal de tu recinto deportivo.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-
-          <input
-            type="text"
-            placeholder="Nombre recinto"
-            value={venueName}
-            onChange={(e) => setVenueName(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <select
-            value={region}
-            onChange={(e) => {
-              setRegion(e.target.value);
-              setCityProfile("");
-            }}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          >
-            <option value="">Selecciona región</option>
-
-            {chileRegions.map((item) => (
-              <option key={item.region} value={item.region}>
-                {item.region}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={cityProfile}
-            onChange={(e) => setCityProfile(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          >
-            <option value="">Selecciona comuna</option>
-
-            {chileRegions
-              .find((item) => item.region === region)
-              ?.cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-          </select>
-
-          <input
-            type="text"
-            placeholder="Dirección"
-            value={venueAddress}
-            onChange={(e) => setVenueAddress(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <input
-            type="text"
-            placeholder="Teléfono contacto"
-            value={venuePhone}
-            onChange={(e) => setVenuePhone(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <textarea
-            placeholder="Descripción"
-            value={venueDescription}
-            onChange={(e) => setVenueDescription(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-6"
-          />
-
-          <button
-            onClick={saveVenue}
-            className="w-full bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-          >
-            Guardar recinto
-          </button>
-
-          <button
-            onClick={() => setScreen("home")}
-            className="w-full mt-4 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
+    <MiRecinto
+      key={myVenue?.id ?? "nuevo"}
+      recinto={myVenue}
+      ciudadInicial={profile?.city}
+      onGuardar={saveVenue}
+      onUbicar={locateVenue}
+      onVolver={() => setScreen("home")}
+    />
   );
 }
 
@@ -2617,8 +2497,10 @@ if (screen === "venueCourts" && selectedVenue) {
       <HomeJugador
         profile={profile}
         partidos={homeMatches}
+        recintos={mapVenues}
+        onVerRecinto={openVenueFromMap}
         cargando={homeLoading}
-        onCrearPartido={() => setScreen("createMatch")}
+        onCrearPartido={openCreateMatch}
         navegacion={navegacion}
         onAbrirPartido={openMatchDetail}
         onBuscarCancha={fetchAvailableVenues}
@@ -2646,7 +2528,7 @@ if (screen === "venueCourts" && selectedVenue) {
   <div className="grid grid-cols-2 gap-4">
     <button
       className="bg-yellow-500 text-black font-semibold rounded-2xl p-4"
-      onClick={() => setScreen("myVenue")}
+      onClick={openMyVenue}
     >
       Mi recinto
     </button>
@@ -2697,7 +2579,7 @@ if (screen === "venueCourts" && selectedVenue) {
   <div className="grid grid-cols-2 gap-4">
     <button
       className="bg-yellow-500 text-black font-semibold rounded-2xl p-4"
-      onClick={() => setScreen("createMatch")}
+      onClick={() => openCreateMatch()}
     >
       Crear partido
     </button>
