@@ -104,3 +104,10 @@ export const IconoMapa = (p) => (
     <path d="M9 4v14M15 6v14" />
   </Icono>
 );
+
+export const IconoBalon = (p) => (
+  <Icono {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m12 8 3.8 2.8-1.4 4.4H9.6L8.2 10.8 12 8ZM12 8V3M15.8 10.8l4.7-1.5M14.4 15.2l2.9 4M9.6 15.2l-2.9 4M8.2 10.8 3.5 9.3" />
+  </Icono>
+);
