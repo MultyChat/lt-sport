@@ -2,7 +2,7 @@ import { useState } from "react";
 import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj, IconoRuta } from "./iconos";
 import { AccionConfirmada } from "./piezas";
 import { ESTILO_DEPORTE, etiquetaDia, horario, tipoDeporte, yaPaso } from "../lib/deportes";
-import { formatoCLP } from "../lib/formato";
+import { formatoCLP, iniciales } from "../lib/formato";
 import { enlaceComoLlegar, puntoDe } from "../lib/geo";
 
 const IconoNota = ({ className }) => (
@@ -40,9 +40,6 @@ const nombreCorto = (nombre) => {
   if (partes.length === 0) return "Jugador";
   return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[1][0].toUpperCase()}.`;
 };
-
-const iniciales = (nombre) =>
-  (nombre || "J").trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
 
 const EQUIPOS = { local: "Equipo local", visit: "Equipo visita" };
 

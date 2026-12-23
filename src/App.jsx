@@ -8,6 +8,7 @@ import MisReservas from "./components/MisReservas";
 import MisPartidos from "./components/MisPartidos";
 import Explorar from "./components/Explorar";
 import MiRecinto from "./components/MiRecinto";
+import MiPerfil from "./components/MiPerfil";
 import { fechaLocal } from "./lib/deportes";
 import BarraInferior from "./components/BarraInferior";
 
@@ -152,39 +153,22 @@ function App() {
   setProfile(data);
   };
 
-  const updateProfile = async () => {
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      full_name: fullName,
-      phone: phone,
-      city: cityProfile,
-      role: role,
-    })
-    .eq("id", user.id);
+  // Devuelve un mensaje de error, o null si salió bien.
+  const updateProfile = async (datos) => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .update(datos)
+      .eq("id", user.id)
+      .select("*");
 
-  if (error) {
-    alert("Error actualizando perfil: " + error.message);
-    return;
-  }
+    // Sin permiso, Supabase no da error: simplemente no cambia ninguna fila.
+    if (error || data.length === 0) return "No pudimos guardar los cambios. Inténtalo más tarde.";
 
-  await fetchProfile(user.id);
-  alert("Perfil actualizado 🔥");
-  await fetchCourts();
-};
-
-  const openProfile = () => {
-    setFullName(profile?.full_name || "");
-    setPhone(profile?.phone || "");
-    setCityProfile(profile?.city || "");
-    const foundRegion = chileRegions.find((item) =>
-      item.cities.includes(profile?.city)
-    );
-
-    setRegion(foundRegion?.region || "");
-    setRole(profile?.role || "player");
-    setScreen("profile");
+    setProfile(data[0]);
+    return null;
   };
+
+  const openProfile = () => setScreen("profile");
 
   const handleRegister = async () => {
     if (!fullName || !phone || !cityProfile) {
@@ -1296,102 +1280,15 @@ if (screen === "matchDetail" && selectedMatch) {
   );
 }
 
- if (screen === "profile") {
+ if (screen === "profile" && profile) {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-      <div className="max-w-md mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Mi perfil
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Actualiza tus datos personales dentro de LT Sport.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-          <input
-            type="text"
-            placeholder="Nombre completo"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <input
-            type="text"
-            placeholder="Teléfono"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <select
-            value={region}
-            onChange={(e) => {
-              setRegion(e.target.value);
-              setCityProfile("");
-            }}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          >
-            <option value="">Selecciona región</option>
-
-            {chileRegions.map((item) => (
-              <option key={item.region} value={item.region}>
-                {item.region}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={cityProfile}
-            onChange={(e) => setCityProfile(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-6"
-          >
-            <option value="">Selecciona comuna</option>
-
-            {chileRegions
-              .find((item) => item.region === region)
-              ?.cities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-          </select>
-
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-6"
-          >
-
-            <option value="player">
-              Jugador
-            </option>
-
-            <option value="venue_admin">
-              Administrador de cancha
-            </option>
-
-          </select>
-
-          <button
-            onClick={updateProfile}
-            className="w-full bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-          >
-            Guardar cambios
-          </button>
-
-          <button
-            onClick={() => setScreen("home")}
-            className="w-full mt-4 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-        </div>
-      </div>
-    </div>
+    <MiPerfil
+      perfil={profile}
+      correo={user.email}
+      onGuardar={updateProfile}
+      onCerrarSesion={handleLogout}
+      onVolver={() => setScreen("home")}
+    />
   );
 }
 
