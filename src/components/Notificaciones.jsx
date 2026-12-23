@@ -32,7 +32,7 @@ const EJEMPLOS = [
 export default function Notificaciones({ onVolver }) {
   return (
     <div className="min-h-screen bg-[#0b0a08] text-white font-display">
-      <main className="max-w-md mx-auto px-6 pt-8 pb-12">
+      <main className="max-w-md mx-auto px-6 pt-8 pb-32">
         <header className="flex items-center gap-3">
           <button
             onClick={onVolver}

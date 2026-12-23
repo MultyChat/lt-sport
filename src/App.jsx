@@ -3,6 +3,10 @@ import { supabase } from "./lib/supabaseClient";
 import { chileRegions } from "./data/chileCities";
 import HomeJugador from "./components/HomeJugador";
 import CrearPartido from "./components/CrearPartido";
+import DetallePartido from "./components/DetallePartido";
+import MisReservas from "./components/MisReservas";
+import MisPartidos from "./components/MisPartidos";
+import BarraInferior from "./components/BarraInferior";
 
 function App() {
   const [email, setEmail] = useState("");
@@ -57,8 +61,16 @@ function App() {
   const [publicMatches, setPublicMatches] = useState([]);
   const [selectedMatch, setSelectedMatch] = useState(null);
   const [participants, setParticipants] = useState([]);
+  const [joinedMatches, setJoinedMatches] = useState([]);
+  const [pestanaPartidos, setPestanaPartidos] = useState("organizo");
+  const [detalleDesde, setDetalleDesde] = useState("home");
   const [homeMatches, setHomeMatches] = useState([]);
   const [homeLoading, setHomeLoading] = useState(false);
+
+  // Al cambiar de pantalla, partir desde arriba.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen]);
 
   // Home del jugador: carga partidos activos desde hoy (solo lectura).
   // El orden por ciudad lo hace HomeJugador según la ciudad elegida.
@@ -74,6 +86,7 @@ function App() {
         .from("matches")
         .select("*, match_participants ( id )")
         .eq("status", "active")
+        .neq("creator_id", user.id) // los propios están en "Mis partidos"
         .gte("match_date", hoyTexto)
         .order("match_date", { ascending: true })
         .order("start_time", { ascending: true })
@@ -227,7 +240,7 @@ function App() {
   const handleCreateMatch = async (datos) => {
     const inviteCode = crypto.randomUUID().slice(0, 8);
 
-    const { error } = await supabase.from("matches").insert([
+    const { data: creado, error } = await supabase.from("matches").insert([
       {
         creator_id: user.id,
         sport: datos.sport,
@@ -242,11 +255,25 @@ function App() {
         invite_code: inviteCode,
         status: "active",
       },
-    ]);
+    ]).select("id").single();
 
     if (error) return "No pudimos publicar el partido: " + error.message;
 
-    setScreen("home");
+    // El partido ya existe: si esto falla no se devuelve error, para que
+    // quien organiza no lo publique dos veces.
+    if (datos.juego) {
+      const { error: errorInscripcion } = await supabase
+        .from("match_participants")
+        .insert([
+          { match_id: creado.id, user_id: user.id, status: "joined", team: "Sin equipo" },
+        ]);
+      if (errorInscripcion) {
+        alert("El partido se publicó, pero no pudimos inscribirte. Hazlo desde el detalle.");
+      }
+    }
+
+    setPestanaPartidos("organizo");
+    await fetchMatches();
     return null;
   };
 
@@ -834,25 +861,69 @@ const requestBookingSlot = async (dateValue, startHour) => {
   setScreen("home");
 };
 
+// "Mis partidos": los que organizo y los que juego.
 const fetchMatches = async () => {
-const { data, error } = await supabase
-    .from("matches")
-    .select("*")
-    .eq("creator_id", user.id)
-    .order("created_at", { ascending: false });
+  const [creados, inscrito] = await Promise.all([
+    supabase
+      .from("matches")
+      .select("*, match_participants ( id )")
+      .eq("creator_id", user.id),
+    supabase
+      .from("match_participants")
+      .select("matches ( *, match_participants ( id ) )")
+      .eq("user_id", user.id),
+  ]);
 
-  if (error) {
+  if (creados.error || inscrito.error) {
     alert("Error cargando partidos");
     return;
   }
 
-  setMatches(data);
+  setMatches(creados.data);
+  setJoinedMatches(inscrito.data.map((fila) => fila.matches).filter(Boolean));
   setScreen("myMatches");
-  };
+};
+
+// Al volver del detalle se recarga la lista, por si cambió algo.
+const volverDelDetalle = () => {
+  if (detalleDesde === "myMatches") return fetchMatches();
+  if (detalleDesde === "publicMatches") return fetchPublicMatches();
+  setScreen("home");
+};
+
+// Devuelve un mensaje de error, o null si salió bien.
+const leaveMatch = async () => {
+  const { data, error } = await supabase
+    .from("match_participants")
+    .delete()
+    .eq("match_id", selectedMatch.id)
+    .eq("user_id", user.id)
+    .select("id");
+
+  // Sin permiso, Supabase no da error: simplemente no borra ninguna fila.
+  if (error || data.length === 0) return "No pudimos sacarte del partido. Inténtalo más tarde.";
+
+  await fetchParticipants(selectedMatch.id);
+  return null;
+};
+
+// Usa la función cancelar_reserva (supabase/migraciones/002_salir_y_cancelar.sql).
+const cancelBooking = async (reserva) => {
+  const { error } = await supabase.rpc("cancelar_reserva", { p_reserva: reserva.id });
+  if (error) {
+    // P0001 es el mensaje que escribe la propia función.
+    return error.code === "P0001"
+      ? error.message
+      : "No pudimos cancelar la reserva. Inténtalo más tarde.";
+  }
+  await fetchMyBookings();
+  return null;
+};
 
  const openMatchDetail = async (match) => {
   setSelectedMatch(match);
   await fetchParticipants(match.id);
+  setDetalleDesde(screen);
   setScreen("matchDetail");
 };
 
@@ -1121,130 +1192,42 @@ const fetchParticipants = async (matchId) => {
   );
 }
 
+ // Botones de la barra de abajo, iguales en toda la app.
+ const navegacion = {
+  onInicio: () => setScreen("home"),
+  onExplorar: fetchPublicMatches,
+  onPartidos: fetchMatches,
+  onReservas: fetchMyBookings,
+  onPerfil: openProfile,
+ };
+
+ // Todas las pantallas con sesión iniciada. La barra de abajo se agrega
+ // una sola vez, al final de App.
+ const renderPantalla = () => {
  if (screen === "createMatch") {
   return (
     <CrearPartido
       ciudadInicial={profile?.city}
       onVolver={() => setScreen("home")}
       onPublicar={handleCreateMatch}
-      onInicio={() => setScreen("home")}
-      onExplorar={fetchPublicMatches}
-      onPerfil={openProfile}
+      navegacion={navegacion}
     />
   );
 }
 
  if (screen === "myMatches") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Mis partidos
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Gestiona los partidos que has creado.
-          </p>
-        </div>
-
-        {matches.length === 0 ? (
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-
-            <p className="text-zinc-400">
-              No tienes partidos creados
-            </p>
-
-          </div>
-
-        ) : (
-
-          <div className="space-y-4">
-
-            {matches.map((match) => {
-
-              const currentPlayers =
-                match.match_participants?.length || 0;
-
-              const isMatchFull =
-                currentPlayers >= match.max_players;
-
-              return (
-
-                <div
-                  key={match.id}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-                >
-
-                  <div className="flex justify-between items-start gap-4">
-
-                    <div>
-
-                      <h3 className="text-xl font-bold text-yellow-500">
-                        {match.sport}
-                      </h3>
-
-                      <p className="text-zinc-400 mt-1">
-                        {match.city}
-                      </p>
-
-                    </div>
-
-                    <span
-                      className={`text-xs px-3 py-1 rounded-full ${
-                        isMatchFull
-                          ? "bg-red-600 text-white"
-                          : "bg-yellow-500 text-black"
-                      }`}
-                    >
-                      {isMatchFull ? "Completo" : "Disponible"}
-                    </span>
-
-                  </div>
-
-                  <div className="mt-4 space-y-2 text-sm text-zinc-300">
-
-                    <p>📍 {match.location_text}</p>
-
-                    <p>📅 {match.match_date}</p>
-
-                    <p>⏰ {match.start_time}</p>
-
-                    <p>
-                      👥 {currentPlayers} / {match.max_players}
-                    </p>
-
-                  </div>
-
-                  <button
-                    onClick={() => openMatchDetail(match)}
-                    className="w-full mt-5 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                  >
-                    Ver detalle
-                  </button>
-
-                </div>
-
-              );
-            })}
-
-          </div>
-
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-
-      </div>
-
-    </div>
+    <MisPartidos
+      organizo={matches}
+      juego={joinedMatches}
+      usuarioId={user.id}
+      pestana={pestanaPartidos}
+      onPestana={setPestanaPartidos}
+      onVolver={() => setScreen("home")}
+      onAbrir={openMatchDetail}
+      onCrear={() => setScreen("createMatch")}
+      onExplorar={fetchPublicMatches}
+    />
   );
 }
 
@@ -1328,192 +1311,17 @@ if (screen === "publicMatches") {
 }
 
 if (screen === "matchDetail" && selectedMatch) {
-
-  const inviteLink = `https://ltsport.cl/match/${selectedMatch.invite_code}`;
-
-  const availableSpots =
-    selectedMatch.max_players - participants.length;
-
-  const isFull = availableSpots <= 0;
-
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Detalle del partido
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Organiza y gestiona jugadores.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-5">
-
-          <div className="flex justify-between items-start">
-
-            <div>
-              <h2 className="text-2xl font-bold text-yellow-500">
-                {selectedMatch.sport}
-              </h2>
-
-              <p className="text-zinc-400 mt-1">
-                {selectedMatch.city}
-              </p>
-            </div>
-
-            <span
-              className={`text-xs px-3 py-1 rounded-full ${
-                isFull
-                  ? "bg-red-600 text-white"
-                  : "bg-yellow-500 text-black"
-              }`}
-            >
-              {isFull ? "Completo" : "Disponible"}
-            </span>
-
-          </div>
-
-          <div className="mt-5 space-y-3 text-zinc-300">
-
-            <p>📍 {selectedMatch.location_text}</p>
-
-            <p>📅 {selectedMatch.match_date}</p>
-
-            <p>
-              ⏰ {selectedMatch.start_time} - {selectedMatch.end_time}
-            </p>
-
-            <p>
-              👥 {participants.length} / {selectedMatch.max_players}
-            </p>
-
-            <p>
-              🎟 Cupos disponibles: {availableSpots}
-            </p>
-
-            <p>
-              📝 {selectedMatch.description}
-            </p>
-
-          </div>
-
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 mb-6">
-
-          {isFull ? (
-            <button
-              disabled
-              className="bg-red-600 text-white py-3 rounded-2xl"
-            >
-              Partido completo
-            </button>
-          ) : (
-            <button
-              onClick={joinMatch}
-              className="bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-            >
-              Unirme
-            </button>
-          )}
-
-          <button
-            onClick={assignTeams}
-            className="bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-          >
-            Equipos
-          </button>
-
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-5">
-
-          <h3 className="text-xl font-bold mb-4">
-            Participantes
-          </h3>
-
-          {participants.length === 0 ? (
-            <p className="text-zinc-400">
-              Aún no hay participantes
-            </p>
-          ) : (
-            <div className="space-y-3">
-
-              {participants.map((participant) => (
-
-                <div
-                  key={participant.id}
-                  className="bg-zinc-800 rounded-xl p-4"
-                >
-
-                  <p className="font-semibold text-yellow-500">
-                    {participant.profiles?.full_name || "Usuario"}
-                  </p>
-
-                  <p className="text-sm text-zinc-400">
-                    {participant.profiles?.city || "Sin ciudad"}
-                  </p>
-
-                  <div className="flex justify-between items-center mt-3">
-
-                    <span className="text-sm">
-                      {participant.team === "local"
-                        ? "🏠 Local"
-                        : participant.team === "visit"
-                        ? "✈️ Visita"
-                        : "⏳ Sin equipo"}
-                    </span>
-
-                    <span className="text-xs bg-zinc-700 px-2 py-1 rounded-full">
-                      {participant.status}
-                    </span>
-
-                  </div>
-
-                </div>
-
-              ))}
-
-            </div>
-          )}
-
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-5">
-
-          <h3 className="text-lg font-bold mb-3">
-            Link de invitación
-          </h3>
-
-          <div className="bg-zinc-800 p-3 rounded-xl text-sm break-all">
-            {inviteLink}
-          </div>
-
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(inviteLink);
-              alert("Link copiado 🔥");
-            }}
-            className="w-full mt-4 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-          >
-            Copiar link
-          </button>
-
-        </div>
-
-        <button
-          onClick={() => setScreen("publicMatches")}
-          className="w-full bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-
-      </div>
-    </div>
+    <DetallePartido
+      key={selectedMatch.id}
+      partido={selectedMatch}
+      participantes={participants}
+      usuarioId={user.id}
+      onVolver={volverDelDetalle}
+      onUnirme={joinMatch}
+      onSalir={leaveMatch}
+      onAsignarEquipos={assignTeams}
+    />
   );
 }
 
@@ -2444,120 +2252,14 @@ if (screen === "calendar") {
 
 if (screen === "myBookings") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Mis reservas
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Revisa el estado de tus reservas deportivas.
-          </p>
-        </div>
-
-        {myBookings.length === 0 ? (
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">
-              Aún no tienes reservas
-            </p>
-          </div>
-
-        ) : (
-
-          <div className="space-y-4">
-
-            {myBookings.map((booking) => (
-
-              <div
-                  key={booking.id}
-                  onClick={() => {
-                    if (booking.status === "confirmed") {
-                      openBookingField(booking);
-                    }
-                  }}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 cursor-pointer"
-                >
-
-                <h2 className="text-xl font-bold text-yellow-500">
-                  {booking.courts?.name || "Cancha"}
-                </h2>
-
-                <p className="text-zinc-400 mt-1">
-                  {booking.courts?.sport}
-                </p>
-
-                <div className="mt-4 space-y-2 text-sm text-zinc-300">
-
-                  <p>
-                    🏟 Recinto: {booking.courts?.venues?.name}
-                  </p>
-
-                  <p>
-                    📍 Ciudad: {booking.courts?.venues?.city}
-                  </p>
-
-                  <p>
-                    📌 Dirección: {booking.courts?.venues?.address}
-                  </p>
-
-                  <p>
-                    📅 Fecha: {booking.booking_date}
-                  </p>
-
-                  <p>
-                    ⏰ Hora: {booking.start_time} - {booking.end_time}
-                  </p>
-
-                  <p>
-                    💰 Precio: ${booking.price_total}
-                  </p>
-
-                </div>
-
-                <div className="mt-5">
-
-                  {booking.status === "pending" && (
-                    <div className="bg-yellow-500 text-black text-center font-bold py-3 rounded-2xl">
-                      Pendiente
-                    </div>
-                  )}
-
-                  {booking.status === "confirmed" && (
-                    <div className="bg-green-600 text-white text-center font-bold py-3 rounded-2xl">
-                      Confirmada
-                    </div>
-                  )}
-
-                  {booking.status === "rejected" && (
-                    <div className="bg-red-600 text-white text-center font-bold py-3 rounded-2xl">
-                      Rechazada
-                    </div>
-                  )}
-
-                </div>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-
-      </div>
-
-    </div>
+    <MisReservas
+      reservas={myBookings}
+      usuarioId={user.id}
+      onVolver={() => setScreen("home")}
+      onAbrir={openBookingField}
+      onCancelar={cancelBooking}
+      onBuscarCancha={fetchAvailableVenues}
+    />
   );
 }
 
@@ -2917,12 +2619,9 @@ if (screen === "venueCourts" && selectedVenue) {
         partidos={homeMatches}
         cargando={homeLoading}
         onCrearPartido={() => setScreen("createMatch")}
-        onExplorar={fetchPublicMatches}
-        onPerfil={openProfile}
+        navegacion={navegacion}
         onAbrirPartido={openMatchDetail}
         onBuscarCancha={fetchAvailableVenues}
-        onMisPartidos={fetchMatches}
-        onMisReservas={fetchMyBookings}
         onCerrarSesion={handleLogout}
       />
     );
@@ -3039,51 +2738,32 @@ if (screen === "venueCourts" && selectedVenue) {
   </div>
   )}
     </div>
-    <div className="fixed bottom-0 left-0 right-0 bg-zinc-900 border-t border-zinc-800">
-
-  <div className="max-w-md mx-auto grid grid-cols-4">
-
-    <button
-      onClick={() => setScreen("home")}
-      className="py-4 text-sm"
-    >
-      🏠
-      <br />
-      Inicio
-    </button>
-
-    <button
-      onClick={fetchPublicMatches}
-      className="py-4 text-sm"
-    >
-      🔍
-      <br />
-      Explorar
-    </button>
-
-    <button
-      onClick={fetchMatches}
-      className="py-4 text-sm"
-    >
-      ⚽
-      <br />
-      Partidos
-    </button>
-
-    <button
-      onClick={openProfile}
-      className="py-4 text-sm"
-    >
-      👤
-      <br />
-      Perfil
-    </button>
-
-  </div>
-
-  </div>
   </div>
 );
+ };
+
+ // El inicio del jugador y "Crear partido" ya traen su propia barra.
+ const esAdmin = profile?.role === "venue_admin";
+ const traeSuBarra = (screen === "home" && !esAdmin) || screen === "createMatch";
+ if (traeSuBarra) return renderPantalla();
+
+ const secciones = {
+  home: "inicio",
+  publicMatches: "explorar",
+  myMatches: "partidos",
+  myBookings: "reservas",
+  bookingField: "reservas",
+  profile: "perfil",
+ };
+ const activo = secciones[screen === "matchDetail" ? detalleDesde : screen] ?? null;
+
+ return (
+  <>
+    {/* Espacio para que la barra no tape el final de la pantalla */}
+    <div className="bg-zinc-950 pb-24">{renderPantalla()}</div>
+    <BarraInferior activo={activo} navegacion={navegacion} />
+  </>
+ );
 }
 
 export default App;

@@ -94,12 +94,9 @@ export default function HomeJugador({
   partidos,
   cargando,
   onCrearPartido,
-  onExplorar,
-  onPerfil,
+  navegacion,
   onAbrirPartido,
   onBuscarCancha,
-  onMisPartidos,
-  onMisReservas,
   onCerrarSesion,
 }) {
   // Qué se muestra dentro del Home: "inicio", "notificaciones" o "mapa".
@@ -116,8 +113,20 @@ export default function HomeJugador({
       .sort((a, b) => (b.city === ciudad) - (a.city === ciudad));
   }, [partidos, filtro, ciudad]);
 
+  const barra = (
+    <BarraInferior
+      activo="inicio"
+      navegacion={{ ...navegacion, onInicio: () => setVista("inicio") }}
+    />
+  );
+
   if (vista === "notificaciones") {
-    return <Notificaciones onVolver={() => setVista("inicio")} />;
+    return (
+      <>
+        <Notificaciones onVolver={() => setVista("inicio")} />
+        {barra}
+      </>
+    );
   }
 
   if (vista === "mapa") {
@@ -133,7 +142,7 @@ export default function HomeJugador({
           ciudadInicial={ciudad}
           partidosReales={partidos}
           onVolver={() => setVista("inicio")}
-          onPerfil={onPerfil}
+          onPerfil={navegacion.onPerfil}
           onCrearPartido={onCrearPartido}
           onAbrirPartido={onAbrirPartido}
         />
@@ -146,14 +155,6 @@ export default function HomeJugador({
       ciudad={ciudad}
       onCambiarCiudad={setCiudad}
       onNotificaciones={() => setVista("notificaciones")}
-    />
-  );
-  const barra = (
-    <BarraInferior
-      activo="inicio"
-      onInicio={() => setVista("inicio")}
-      onExplorar={onExplorar}
-      onPerfil={onPerfil}
     />
   );
 
@@ -224,8 +225,8 @@ export default function HomeJugador({
 
             {!cargando && visibles.length === 0 && (
               <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 text-center">
-                <p className="text-zinc-300">No hay partidos por ahora.</p>
-                <p className="text-zinc-500 text-sm mt-1">¡Crea el primero!</p>
+                <p className="text-zinc-300">No hay partidos de otros jugadores por ahora.</p>
+                <p className="text-zinc-500 text-sm mt-1">Los que tú creas están en Mis partidos.</p>
               </div>
             )}
 
@@ -242,25 +243,15 @@ export default function HomeJugador({
           className="mt-8 w-full flex items-center justify-center gap-3 py-4 rounded-2xl border border-[#e8b65a]/50 bg-gradient-to-b from-[#2a2316] to-[#17140f] text-[#f6cf86] text-lg shadow-[0_0_30px_-10px_rgba(232,182,90,0.5)] hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
         >
           <IconoMas className="w-6 h-6" />
-          Crear nuevo equipo
+          Crear nuevo partido
         </button>
 
-        {/* Accesos rápidos (funciones que ya existían) */}
-        <div className="mt-4 grid grid-cols-3 gap-2 text-[13px]">
-          {[
-            ["Buscar cancha", onBuscarCancha],
-            ["Mis partidos", onMisPartidos],
-            ["Mis reservas", onMisReservas],
-          ].map(([texto, accion]) => (
-            <button
-              key={texto}
-              onClick={accion}
-              className="py-3 rounded-xl bg-[#1a1815] border border-white/5 text-zinc-300 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
-            >
-              {texto}
-            </button>
-          ))}
-        </div>
+        <button
+          onClick={onBuscarCancha}
+          className="mt-3 w-full py-3.5 rounded-2xl bg-[#1a1815] border border-white/5 text-[15px] text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+        >
+          Buscar cancha
+        </button>
 
         <button
           onClick={onCerrarSesion}

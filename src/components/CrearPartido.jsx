@@ -113,9 +113,7 @@ export default function CrearPartido({
   ciudadInicial,
   onVolver,
   onPublicar,
-  onInicio,
-  onExplorar,
-  onPerfil,
+  navegacion,
 }) {
   const [deporte, setDeporte] = useState("");
   const [fecha, setFecha] = useState("");
@@ -124,6 +122,7 @@ export default function CrearPartido({
   const [ciudad, setCiudad] = useState(ciudadInicial || "");
   const [lugar, setLugar] = useState("");
   const [jugadores, setJugadores] = useState(10);
+  const [juego, setJuego] = useState(true); // quien crea también ocupa un cupo
   const [precio, setPrecio] = useState(""); // solo dígitos, en pesos
   const [descripcion, setDescripcion] = useState("");
   const [abierto, setAbierto] = useState(null); // "fecha" | "lugar" | null
@@ -142,6 +141,8 @@ export default function CrearPartido({
   const grupoQuienes = jugadores >= MIN_JUGADORES && precio !== "";
   const completos = [grupoCuando, grupoDonde, grupoQuienes].filter(Boolean).length;
   const listo = completos === 3;
+
+  const cuposLibres = jugadores - (juego ? 1 : 0);
 
   const alternar = (panel) => setAbierto((a) => (a === panel ? null : panel));
 
@@ -170,6 +171,7 @@ export default function CrearPartido({
       max_players: jugadores,
       description: descripcion.trim(),
       precio: Number(precio),
+      juego,
     });
     setEnviando(false);
     if (mensajeError) setError(mensajeError);
@@ -330,10 +332,38 @@ export default function CrearPartido({
               </div>
               <p className="flex items-center gap-1.5 text-sm text-zinc-400">
                 <IconoJugador className="w-4 h-4" />
-                Quedan {jugadores} cupos
+                {cuposLibres === 1 ? "Queda 1 cupo" : `Quedan ${cuposLibres} cupos`}
               </p>
             </div>
           </div>
+
+          {/* ¿Quien organiza también juega? */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={juego}
+            onClick={() => setJuego((v) => !v)}
+            className="w-full flex items-center gap-4 rounded-2xl border border-white/10 bg-[#1f1c17] px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+          >
+            <span className="flex-1">
+              <span className="block text-[15px] text-zinc-100">Yo también juego</span>
+              <span className="block text-sm text-zinc-400">
+                {juego ? "Quedarás inscrito al publicar" : "Solo organizas, no ocupas cupo"}
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative w-12 h-7 shrink-0 rounded-full transition-colors duration-200 ${
+                juego ? "bg-[#e8b65a]" : "bg-zinc-700"
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-5 h-5 rounded-full transition-transform duration-200 ${
+                  juego ? "translate-x-5 bg-black" : "bg-zinc-300"
+                }`}
+              />
+            </span>
+          </button>
 
           {/* Precio de la cancha (campo nuevo) */}
           <div>
@@ -403,7 +433,7 @@ export default function CrearPartido({
         )}
       </main>
 
-      <BarraInferior activo={null} onInicio={onInicio} onExplorar={onExplorar} onPerfil={onPerfil} />
+      <BarraInferior activo={null} navegacion={navegacion} />
     </div>
   );
 }
