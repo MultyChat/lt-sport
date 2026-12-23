@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import SelectorCiudad from "./SelectorCiudad";
 import Notificaciones from "./Notificaciones";
 import BarraInferior from "./BarraInferior";
@@ -10,6 +10,8 @@ import {
   etiquetaDia,
   tipoDeporte,
 } from "../lib/deportes";
+import { ciudadCercana } from "../data/mapaCiudades";
+import { distanciaMetros, pedirUbicacion, puntoDe, textoDistancia } from "../lib/geo";
 
 // El mapa (MapLibre) pesa bastante: se descarga solo al abrir esa sección.
 const SeccionMapa = lazy(() => import("./mapa/SeccionMapa"));
@@ -19,13 +21,15 @@ const CIUDADES = ["Temuco", "Quellón", "Valdivia"];
 
 /* ----------------------- Piezas compartidas ----------------------- */
 
-function Encabezado({ ciudad, onCambiarCiudad, onNotificaciones }) {
+function Encabezado({ zona, onCambiarCiudad, onUbicarme, onNotificaciones }) {
   return (
     <header className="flex items-center justify-between">
       <SelectorCiudad
         ciudades={CIUDADES}
-        ciudad={ciudad}
+        ciudad={zona.ciudad}
+        ubicado={Boolean(zona.punto)}
         onCambiar={onCambiarCiudad}
+        onUbicarme={onUbicarme}
       />
       <button
         onClick={onNotificaciones}
@@ -39,7 +43,7 @@ function Encabezado({ ciudad, onCambiarCiudad, onNotificaciones }) {
   );
 }
 
-function TarjetaPartido({ partido, onAbrir }) {
+function TarjetaPartido({ partido, metros, onAbrir }) {
   const estilo = ESTILO_DEPORTE[tipoDeporte(partido.sport)];
   const jugadores = partido.match_participants?.length ?? 0;
 
@@ -82,6 +86,7 @@ function TarjetaPartido({ partido, onAbrir }) {
         </p>
         <p className="mt-1 text-[12px] text-zinc-500">
           {jugadores}/{partido.max_players} jugadores
+          {metros != null && ` · a ${textoDistancia(metros)}`}
         </p>
       </div>
     </button>
@@ -90,10 +95,11 @@ function TarjetaPartido({ partido, onAbrir }) {
 
 /* ---------------------------- Componente ---------------------------- */
 export default function HomeJugador({
-  profile,
   partidos,
   recintos,
   cargando,
+  zona, // { ciudad, punto }: punto solo si la persona compartió su ubicación
+  onZona,
   onCrearPartido,
   navegacion,
   onAbrirPartido,
@@ -104,16 +110,53 @@ export default function HomeJugador({
   // Qué se muestra dentro del Home: "inicio", "notificaciones" o "mapa".
   const [vista, setVista] = useState("inicio");
   const [filtro, setFiltro] = useState("todos");
-  const [ciudad, setCiudad] = useState(
-    CIUDADES.includes(profile?.city) ? profile.city : CIUDADES[0]
-  );
 
-  // Partidos del deporte elegido, con los de la ciudad elegida primero.
+  // Devuelve un mensaje de error, o null si salió bien.
+  const ubicarme = async () => {
+    try {
+      const punto = await pedirUbicacion();
+      const ciudad = ciudadCercana(punto);
+      if (!ciudad) return "Todavía no tenemos ciudades cerca de donde estás.";
+      onZona({ ciudad, punto });
+      return null;
+    } catch (e) {
+      return e.message;
+    }
+  };
+
+  // Si ya dio permiso antes, se ubica solo. Si no, espera a que lo pida:
+  // un aviso de permisos apenas se abre la app suele rechazarse.
+  useEffect(() => {
+    if (zona.elegida) return;
+    let vigente = true;
+    navigator.permissions
+      ?.query({ name: "geolocation" })
+      .then((p) => (p.state === "granted" ? pedirUbicacion() : null))
+      .then((punto) => {
+        const ciudad = punto && ciudadCercana(punto);
+        if (vigente && ciudad) onZona({ ciudad, punto });
+      })
+      .catch(() => {}); // sin ubicación se queda la ciudad del perfil
+    return () => {
+      vigente = false;
+    };
+  }, [zona.elegida, onZona]);
+
+  // Partidos del deporte elegido: los más cercanos primero si se conoce la
+  // ubicación, y si no, primero los de la ciudad elegida.
   const visibles = useMemo(() => {
     return partidos
       .filter((p) => cumpleFiltro(filtro, p.sport))
-      .sort((a, b) => (b.city === ciudad) - (a.city === ciudad));
-  }, [partidos, filtro, ciudad]);
+      .map((p) => {
+        const punto = puntoDe(p);
+        return { partido: p, metros: zona.punto && punto ? distanciaMetros(zona.punto, punto) : null };
+      })
+      .sort(
+        (a, b) =>
+          (a.metros ?? Infinity) - (b.metros ?? Infinity) ||
+          (b.partido.city === zona.ciudad) - (a.partido.city === zona.ciudad)
+      );
+  }, [partidos, filtro, zona]);
 
   const barra = (
     <BarraInferior
@@ -141,7 +184,7 @@ export default function HomeJugador({
         }
       >
         <SeccionMapa
-          ciudadInicial={ciudad}
+          zona={zona}
           partidos={partidos}
           recintos={recintos}
           onVolver={() => setVista("inicio")}
@@ -156,8 +199,9 @@ export default function HomeJugador({
 
   const encabezado = (
     <Encabezado
-      ciudad={ciudad}
-      onCambiarCiudad={setCiudad}
+      zona={zona}
+      onCambiarCiudad={(ciudad) => onZona({ ciudad, punto: null })}
+      onUbicarme={ubicarme}
       onNotificaciones={() => setVista("notificaciones")}
     />
   );
@@ -214,8 +258,8 @@ export default function HomeJugador({
             )}
 
             {!cargando &&
-              visibles.map((p) => (
-                <TarjetaPartido key={p.id} partido={p} onAbrir={onAbrirPartido} />
+              visibles.map(({ partido, metros }) => (
+                <TarjetaPartido key={partido.id} partido={partido} metros={metros} onAbrir={onAbrirPartido} />
               ))}
           </div>
         </section>

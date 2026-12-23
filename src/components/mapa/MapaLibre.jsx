@@ -40,11 +40,13 @@ function crearYo() {
   return el;
 }
 
-// Zona tapada por los botones de arriba y la tarjeta de abajo: el mapa centra en lo que queda libre.
-const MARGEN = { top: 190, bottom: 270, left: 0, right: 0 };
+// Zona tapada por los botones de arriba y la barra (o la tarjeta) de abajo:
+// el mapa centra en lo que queda libre.
+const MARGEN = { top: 190, bottom: 110, left: 0, right: 0 };
+const MARGEN_TARJETA = { ...MARGEN, bottom: 330 };
 
 // vista = { centro, zoom }: cada vez que cambia, el mapa vuela hasta ahí.
-export default function MapaLibre({ vista, lugares, yo, seleccionadoId, onSeleccionar }) {
+export default function MapaLibre({ vista, lugares, yo, seleccionadoId, enfocado, onSeleccionar }) {
   const contenedor = useRef(null);
   const mapa = useRef(null);
   const pines = useRef([]);
@@ -58,6 +60,7 @@ export default function MapaLibre({ vista, lugares, yo, seleccionadoId, onSelecc
   useEffect(() => {
     const map = crearMapa(contenedor.current, vista.centro, vista.zoom);
     mapa.current = map;
+    map.on("click", () => alSeleccionar.current(null)); // tocar fuera cierra la tarjeta
     return () => map.remove();
     // Solo al montar: los cambios de vista se manejan en el efecto 2.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,17 +94,18 @@ export default function MapaLibre({ vista, lugares, yo, seleccionadoId, onSelecc
     );
   }, [lugares, seleccionadoId]);
 
-  // 5) Si el lugar elegido quedó fuera de la parte visible, acercarse a él.
-  const elegido = lugares.find((l) => l.id === seleccionadoId)?.punto;
-  const [lng, lat] = elegido ?? [];
+  // 5) Si el lugar elegido o buscado quedó fuera de la parte visible, acercarse a él.
+  const [lng, lat] = enfocado?.punto ?? [];
+  const conTarjeta = Boolean(seleccionadoId);
   useEffect(() => {
     const map = mapa.current;
     if (!map || lng == null || map.isMoving()) return;
+    const margen = conTarjeta ? MARGEN_TARJETA : MARGEN;
     const { x, y } = map.project([lng, lat]);
     const { clientWidth: ancho, clientHeight: alto } = map.getContainer();
-    const seVe = x > 24 && x < ancho - 24 && y > MARGEN.top + 54 && y < alto - MARGEN.bottom;
-    if (!seVe) map.easeTo({ center: [lng, lat], padding: MARGEN, duration: 700 });
-  }, [lng, lat]);
+    const seVe = x > 24 && x < ancho - 24 && y > margen.top + 54 && y < alto - margen.bottom;
+    if (!seVe) map.easeTo({ center: [lng, lat], padding: margen, duration: 700 });
+  }, [lng, lat, conTarjeta]);
 
   // El CSS de MapLibre le pone "position: relative" al contenedor del mapa,
   // así que lo envolvemos en un div que ocupa toda la pantalla.

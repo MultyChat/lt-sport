@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import BarraInferior from "./BarraInferior";
 import CampoUbicacion from "./CampoUbicacion";
+import SelectorFechaHora from "./SelectorFechaHora";
 import { IconoCalendario, IconoChevron, IconoMas, IconoPin } from "./iconos";
-import { ESTILO_DEPORTE, etiquetaDia, fechaLocal, tipoDeporte } from "../lib/deportes";
+import { ESTILO_DEPORTE, etiquetaDia, tipoDeporte } from "../lib/deportes";
+import { minutos, textoHora, yaEmpezo } from "../lib/horas";
 import { formatoCLP, miles } from "../lib/formato";
 import { chileRegions } from "../data/chileCities";
 import { CANCHAS } from "../data/canchas";
@@ -10,12 +12,6 @@ import { CANCHAS } from "../data/canchas";
 const OPCIONES_DEPORTE = ["Fútbol", "Fútbol 7", "Básquet", "Vóley", "Pádel", "Tenis"];
 const MIN_JUGADORES = 2;
 const MAX_JUGADORES = 30;
-
-// "19:30" + 1 hora -> "20:30" (si se pasa de medianoche, no sugiere nada)
-const sumarUnaHora = (hora) => {
-  const [h, m] = hora.split(":").map(Number);
-  return h >= 23 ? "" : `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-};
 
 const IconoMenos = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
@@ -121,7 +117,7 @@ export default function CrearPartido({
   const [deporte, setDeporte] = useState("");
   const [fecha, setFecha] = useState("");
   const [inicio, setInicio] = useState("");
-  const [fin, setFin] = useState("");
+  const [duracion, setDuracion] = useState(60); // minutos
   const [ciudad, setCiudad] = useState(lugarInicial?.ciudad || ciudadInicial || "");
   const [lugar, setLugar] = useState(lugarInicial?.nombre || "");
   const [punto, setPunto] = useState(lugarInicial?.punto || null); // [lng, lat], opcional
@@ -141,8 +137,9 @@ export default function CrearPartido({
   }, []);
 
   // Grupos de campos: cada uno completo enciende un punto más.
-  const horarioValido = inicio && fin && fin > inicio;
-  const grupoCuando = Boolean(deporte && fecha && horarioValido);
+  const fin = inicio ? textoHora(minutos(inicio) + duracion) : "";
+  const horarioValido = fecha && inicio && !yaEmpezo(fecha, inicio);
+  const grupoCuando = Boolean(deporte && horarioValido);
   const grupoDonde = Boolean(ciudad && lugar.trim());
   const grupoQuienes = jugadores >= MIN_JUGADORES && precio !== "";
   const completos = [grupoCuando, grupoDonde, grupoQuienes].filter(Boolean).length;
@@ -183,13 +180,8 @@ export default function CrearPartido({
 
   const alternar = (panel) => setAbierto((a) => (a === panel ? null : panel));
 
-  const cambiarInicio = (valor) => {
-    setInicio(valor);
-    if (!fin || fin <= valor) setFin(sumarUnaHora(valor));
-  };
-
   const textoFecha = fecha && inicio
-    ? `${etiquetaDia(fecha)}, ${inicio}${fin ? ` – ${fin}` : ""}`
+    ? `${etiquetaDia(fecha)}, ${inicio} – ${fin}`
     : "Elige fecha y hora";
 
   const porJugador = precio && jugadores ? Math.ceil(Number(precio) / jugadores) : 0;
@@ -280,29 +272,15 @@ export default function CrearPartido({
               abierto={abierto === "fecha"}
               onToggle={() => alternar("fecha")}
             >
-              <label className="block text-sm text-zinc-400">
-                Día
-                <input
-                  type="date"
-                  min={fechaLocal(new Date())}
-                  value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
-                  className={`${claseCampo} mt-1`}
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm text-zinc-400">
-                  Inicio
-                  <input type="time" value={inicio} onChange={(e) => cambiarInicio(e.target.value)} className={`${claseCampo} mt-1`} />
-                </label>
-                <label className="block text-sm text-zinc-400">
-                  Término
-                  <input type="time" value={fin} onChange={(e) => setFin(e.target.value)} className={`${claseCampo} mt-1`} />
-                </label>
-              </div>
-              {inicio && fin && !horarioValido && (
-                <p className="text-sm text-red-400">La hora de término tiene que ser después del inicio.</p>
-              )}
+              <SelectorFechaHora
+                fecha={fecha}
+                inicio={inicio}
+                duracion={duracion}
+                onFecha={setFecha}
+                onInicio={setInicio}
+                onDuracion={setDuracion}
+                onListo={() => setAbierto(null)}
+              />
             </FilaDesplegable>
           </div>
 

@@ -1,5 +1,6 @@
 // Centro de cada ciudad en formato [longitud, latitud]. Fuente: OpenStreetMap.
 import { normalizar } from "../lib/deportes";
+import { distanciaMetros } from "../lib/geo";
 
 const CENTROS = {
   Santiago: [-70.6511, -33.4377],
@@ -56,3 +57,11 @@ export const RADIO_CIUDAD_M = 15000;
 
 export const ciudadDelMapa = (ciudad) =>
   CIUDADES_MAPA.find((c) => normalizar(c) === normalizar(ciudad || ""));
+
+// Ciudad de la lista más cercana a un punto, o null si no hay ninguna a menos de 60 km.
+export const ciudadCercana = (punto) => {
+  const [nombre, metros] = Object.entries(CENTROS)
+    .map(([ciudad, centro]) => [ciudad, distanciaMetros(centro, punto)])
+    .reduce((a, b) => (b[1] < a[1] ? b : a));
+  return metros <= 60000 ? nombre : null;
+};

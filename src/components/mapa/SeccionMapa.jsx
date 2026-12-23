@@ -5,7 +5,7 @@ import { CIUDADES_MAPA, RADIO_CIUDAD_M, ZOOM_CIUDAD, centroDe, ciudadDelMapa } f
 import { armarLugares } from "../../data/lugares";
 import { DEPORTES, cumpleFiltro, etiquetaDia, normalizar } from "../../lib/deportes";
 import { distanciaMetros, enlaceComoLlegar, pedirUbicacion, textoDistancia } from "../../lib/geo";
-import { IconoCasa, IconoChevron, IconoLupa, IconoMas, IconoMira, IconoPersona, IconoRuta } from "../iconos";
+import { IconoCasa, IconoCerrar, IconoChevron, IconoLupa, IconoMas, IconoMira, IconoPersona, IconoRuta } from "../iconos";
 
 const IconoFiltros = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" className={className} aria-hidden="true">
@@ -17,8 +17,12 @@ const IconoFiltros = ({ className }) => (
 
 const vistaDe = (ciudad) => ({ centro: centroDe(ciudad), zoom: ZOOM_CIUDAD });
 
+// Ciudad del mapa en la que cae un punto, si alguna.
+const ciudadQueCubre = (punto) =>
+  CIUDADES_MAPA.find((c) => distanciaMetros(centroDe(c), punto) <= RADIO_CIUDAD_M);
+
 export default function SeccionMapa({
-  ciudadInicial,
+  zona,
   partidos,
   recintos,
   onVolver,
@@ -27,13 +31,17 @@ export default function SeccionMapa({
   onAbrirPartido,
   onVerRecinto,
 }) {
-  const [ciudad, setCiudad] = useState(ciudadDelMapa(ciudadInicial) || CIUDADES_MAPA[0]);
-  const [vista, setVista] = useState(() => vistaDe(ciudad));
+  const [ciudad, setCiudad] = useState(
+    () => (zona.punto && ciudadQueCubre(zona.punto)) || ciudadDelMapa(zona.ciudad) || CIUDADES_MAPA[0]
+  );
+  const [vista, setVista] = useState(() =>
+    zona.punto && ciudadQueCubre(zona.punto) ? { centro: zona.punto, zoom: 14 } : vistaDe(ciudad)
+  );
   const [filtro, setFiltro] = useState("todos");
   const [verFiltros, setVerFiltros] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [seleccionadoId, setSeleccionadoId] = useState(null);
-  const [yo, setYo] = useState(null); // ubicación real, solo si la persona la comparte
+  const [yo, setYo] = useState(zona.punto); // ubicación real, solo si la persona la comparte
   const [ubicando, setUbicando] = useState(false);
   const [aviso, setAviso] = useState("");
 
@@ -60,7 +68,10 @@ export default function SeccionMapa({
       .sort((a, b) => (yo ? 0 : b.partidos.length - a.partidos.length) || a.metros - b.metros);
   }, [todos, ciudad, filtro, busqueda, yo]);
 
-  const seleccionado = lugares.find((l) => l.id === seleccionadoId) || lugares[0];
+  // La tarjeta aparece solo al tocar una cancha.
+  const seleccionado = lugares.find((l) => l.id === seleccionadoId);
+  // Al buscar, el mapa se mueve hasta el primer resultado.
+  const enfocado = seleccionado ?? (busqueda.trim() ? lugares[0] : undefined);
 
   const cambiarCiudad = (c) => {
     setCiudad(c);
@@ -76,7 +87,7 @@ export default function SeccionMapa({
       const punto = await pedirUbicacion();
       setYo(punto);
       setSeleccionadoId(null);
-      const cerca = CIUDADES_MAPA.find((c) => distanciaMetros(centroDe(c), punto) <= RADIO_CIUDAD_M);
+      const cerca = ciudadQueCubre(punto);
       if (cerca) {
         setCiudad(cerca);
         setVista({ centro: punto, zoom: 14 });
@@ -97,6 +108,7 @@ export default function SeccionMapa({
         lugares={lugares}
         yo={yo}
         seleccionadoId={seleccionado?.id}
+        enfocado={enfocado}
         onSeleccionar={setSeleccionadoId}
       />
 
@@ -199,8 +211,9 @@ export default function SeccionMapa({
       <div className="absolute inset-x-0 bottom-0 z-10 pointer-events-none">
         <div className="max-w-md mx-auto px-4 pb-8 pointer-events-auto">
           <Creditos className="mb-1 text-right" />
-          {seleccionado ? (
+          {seleccionado && (
             <TarjetaLugar
+              onCerrar={() => setSeleccionadoId(null)}
               lugar={seleccionado}
               conDistancia={Boolean(yo)}
               onAbrirPartido={onAbrirPartido}
@@ -209,10 +222,11 @@ export default function SeccionMapa({
               }
               onVerCanchas={seleccionado.recinto ? () => onVerRecinto(seleccionado.recinto) : null}
             />
-          ) : (
-            <div className="rounded-3xl border border-white/10 bg-[#1a1815]/95 backdrop-blur p-5 text-center">
-              <p className="text-zinc-300">No encontramos canchas con ese filtro en {ciudad}.</p>
-            </div>
+          )}
+          {lugares.length === 0 && (
+            <p className="rounded-2xl border border-white/10 bg-[#1a1815]/95 p-4 text-center text-zinc-300">
+              No encontramos canchas con ese filtro en {ciudad}.
+            </p>
           )}
         </div>
 
@@ -225,7 +239,7 @@ export default function SeccionMapa({
 const claseSecundario =
   "flex-1 rounded-xl border border-white/10 py-2.5 text-[15px] text-zinc-200 hover:border-[#e8b65a]/50 focus-visible:outline-2 focus-visible:outline-[#e8b65a]";
 
-function TarjetaLugar({ lugar, conDistancia, onAbrirPartido, onCrear, onVerCanchas }) {
+function TarjetaLugar({ lugar, conDistancia, onCerrar, onAbrirPartido, onCrear, onVerCanchas }) {
   const detalle = [lugar.direccion || lugar.ciudad, lugar.deportes.join(", ")].filter(Boolean).join(" · ");
 
   return (
@@ -235,12 +249,21 @@ function TarjetaLugar({ lugar, conDistancia, onAbrirPartido, onCrear, onVerCanch
           <h2 className="text-[17px] font-medium leading-snug break-words">{lugar.nombre}</h2>
           <p className="mt-0.5 text-sm text-zinc-400 break-words">{detalle}</p>
         </div>
-        {conDistancia && (
-          <p className="shrink-0 text-right text-sm text-[#e8b65a]">
-            {textoDistancia(lugar.metros)}
-            <span className="block text-xs text-zinc-500">en línea recta</span>
-          </p>
-        )}
+        <div className="flex shrink-0 items-start gap-2">
+          {conDistancia && (
+            <p className="text-right text-sm text-[#e8b65a]">
+              {textoDistancia(lugar.metros)}
+              <span className="block text-xs text-zinc-500">en línea recta</span>
+            </p>
+          )}
+          <button
+            onClick={onCerrar}
+            aria-label="Cerrar"
+            className="-mr-1 -mt-1 rounded-full p-1.5 text-zinc-400 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+          >
+            <IconoCerrar className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {lugar.partidos.length > 0 && (

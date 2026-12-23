@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import { supabase } from "./lib/supabaseClient";
-import { chileRegions } from "./data/chileCities";
 import HomeJugador from "./components/HomeJugador";
 import CrearPartido from "./components/CrearPartido";
 import DetallePartido from "./components/DetallePartido";
@@ -9,53 +8,48 @@ import MisPartidos from "./components/MisPartidos";
 import Explorar from "./components/Explorar";
 import MiRecinto from "./components/MiRecinto";
 import MiPerfil from "./components/MiPerfil";
+import Acceso from "./components/Acceso";
+import BuscarCancha from "./components/BuscarCancha";
+import CanchasRecinto from "./components/CanchasRecinto";
+import ReservarCancha from "./components/ReservarCancha";
+import InicioAdmin from "./components/admin/InicioAdmin";
+import Solicitudes from "./components/admin/Solicitudes";
+import Agenda from "./components/admin/Agenda";
+import MisCanchas from "./components/admin/MisCanchas";
 import { fechaLocal } from "./lib/deportes";
+import { hoy, minutos, seCruzan, sumarDias, textoHora, yaEmpezo } from "./lib/horas";
 import BarraInferior from "./components/BarraInferior";
 
+// Los mensajes de Supabase vienen en inglés.
+const mensajeAcceso = (error) =>
+  ({
+    invalid_credentials: "Correo o contraseña incorrectos.",
+    email_not_confirmed: "Confirma tu correo antes de entrar: te enviamos un enlace.",
+    user_already_exists: "Ya existe una cuenta con ese correo. Inicia sesión.",
+    weak_password: "La contraseña es muy débil. Usa al menos 6 caracteres.",
+    over_email_send_rate_limit: "Demasiados intentos. Espera unos minutos.",
+  })[error.code] ?? "No pudimos completar la acción: " + error.message;
+
+// Pantallas del administrador: al entrar a cualquiera se actualizan sus datos.
+const PANTALLAS_ADMIN = ["home", "myCourts", "bookingRequests", "calendar"];
+// Hasta cuántos días atrás se cargan reservas para la agenda.
+const DIAS_AGENDA = 35;
+
 function App() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-
-  const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [cityProfile, setCityProfile] = useState("");
-  const [role, setRole] = useState("player");
-  const [region, setRegion] = useState("");
-
-
-  const [courtName, setCourtName] = useState("");
-  const [courtSport, setCourtSport] = useState("");
-  const [courtSurface, setCourtSurface] = useState("");
-  const [courtCapacity, setCourtCapacity] = useState("");
-  const [courtPrice, setCourtPrice] = useState("");
-  const [courts, setCourts] = useState([]);
-  const [bookings, setBookings] = useState([]);
-
-  const [calendarStartDate, setCalendarStartDate] = useState("");
-  const [calendarBookings, setCalendarBookings] = useState([]);
-  const [courtSchedule, setCourtSchedule] = useState([]);
-  const [scheduleDate, setScheduleDate] = useState("");
+  // Administrador: { recinto, canchas, reservas }, o null mientras carga.
+  const [panel, setPanel] = useState(null);
   const [myBookings, setMyBookings] = useState([]);
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [bookingParticipants, setBookingParticipants] = useState([]);
-  const [bookingPlayers, setBookingPlayers] = useState([]);
-  
-  const [availableCourts, setAvailableCourts] = useState([]);
-  const [availableVenues, setAvailableVenues] = useState([]);
   const [selectedVenue, setSelectedVenue] = useState(null);
   const [venueCourts, setVenueCourts] = useState([]);
 
   const [selectedCourt, setSelectedCourt] = useState(null);
-  const [bookingDate, setBookingDate] = useState("");
-  const [bookingStartTime, setBookingStartTime] = useState("");
-  const [bookingEndTime, setBookingEndTime] = useState("");
-  const [bookingCalendarStartDate, setBookingCalendarStartDate] = useState("");
-  const [bookingCalendarBookings, setBookingCalendarBookings] = useState([]);
-
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [screen, setScreen] = useState("home");
-  const [authMode, setAuthMode] = useState("login");
+  const [sesionLista, setSesionLista] = useState(false); // ya se sabe si hay sesión
+  const [zonaElegida, setZonaElegida] = useState(null); // { ciudad, punto }
 
   const [matches, setMatches] = useState([]);
   const [publicMatches, setPublicMatches] = useState([]);
@@ -101,16 +95,15 @@ function App() {
       setHomeMatches(data || []);
     };
 
-    const cargarRecintosMapa = async () => {
-      const { data } = await supabase
-        .from("venues")
-        .select("*, courts ( sport, is_active )")
-        .eq("status", "active");
-      if (data) setMapVenues(data);
-    };
-
     cargarPartidosHome();
-    cargarRecintosMapa();
+    cargarRecintos();
+  }, [user, screen, profile]);
+
+  // Administrador: los datos anteriores siguen a la vista mientras se actualizan.
+  useEffect(() => {
+    if (!user || profile?.role !== "venue_admin" || !PANTALLAS_ADMIN.includes(screen)) return;
+    cargarPanel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, screen, profile]);
 
   useEffect(() => {
@@ -133,6 +126,7 @@ function App() {
         window.history.replaceState({}, document.title, window.location.pathname);
         }
       }
+      setSesionLista(true);
     };
 
     getUser();
@@ -170,62 +164,41 @@ function App() {
 
   const openProfile = () => setScreen("profile");
 
-  const handleRegister = async () => {
-    if (!fullName || !phone || !cityProfile) {
-      alert("Completa nombre, teléfono y ciudad");
-      return;
-    }
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-    });
+  // Devuelven un mensaje de error, o null si salió bien.
+  const handleRegister = async (acceso, datos) => {
+    const { data, error } = await supabase.auth.signUp(acceso);
 
-    if (error) {
-      alert("Error: " + error.message);
-      return;
-    }
+    if (error) return mensajeAcceso(error);
+    // Con el correo ya registrado, Supabase no da error: devuelve un usuario sin identidades.
+    if (data.user.identities?.length === 0) return "Ya existe una cuenta con ese correo. Inicia sesión.";
 
-    const newUser = data.user;
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .insert([{ id: data.user.id, ...datos }]);
 
-    const { error: profileError } = await supabase.from("profiles").insert([
-      {
-        id: newUser.id,
-        full_name: fullName,
-        phone: phone,
-        city: cityProfile,
-        role: role,
-      },
-    ]);
+    if (profileError) return "Tu cuenta se creó, pero no pudimos guardar tus datos: " + profileError.message;
+    if (!data.session) return "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.";
 
-    if (profileError) {
-      alert("Error guardando perfil: " + profileError.message);
-      return;
-    }
-
-    setUser(newUser);
-    await fetchProfile(newUser.id);
-    alert("Usuario y perfil creados 🔥");
+    await fetchProfile(data.user.id);
+    setUser(data.user);
+    return null;
   };
 
-  const handleLogin = async () => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+  const handleLogin = async (acceso) => {
+    const { data, error } = await supabase.auth.signInWithPassword(acceso);
+    if (error) return mensajeAcceso(error);
 
-    if (error) {
-      alert("Error login: " + error.message);
-      return;
-    }
-
-    setUser(data.user);
     await fetchProfile(data.user.id);
-    alert("Sesión iniciada 🔥");
+    setUser(data.user);
+    return null;
   };
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setUser(null);
+    setProfile(null);
+    setPanel(null);
+    setZonaElegida(null);
     setScreen("home");
   };
   
@@ -322,206 +295,80 @@ function App() {
     return error.code === "P0001" ? error.message : "No pudimos guardar la ubicación. Inténtalo más tarde.";
   };
 
-  const saveCourt = async () => {
-
-  const { data: venueData } = await supabase
+// Trae de una vez todo lo del administrador: recinto, canchas y reservas vigentes.
+const cargarPanel = async () => {
+  const { data: recintos, error } = await supabase
     .from("venues")
-    .select("*")
+    .select("*, courts ( * )")
     .eq("owner_id", user.id)
-    .single();
-
-  if (!venueData) {
-    alert("Primero debes crear un recinto");
-    return;
-  }
-
-  const { error } = await supabase
-    .from("courts")
-    .insert([
-      {
-        venue_id: venueData.id,
-        name: courtName,
-        sport: courtSport,
-        surface_type: courtSurface,
-        capacity: Number(courtCapacity),
-        price_per_hour: Number(courtPrice),
-        is_active: true,
-      },
-    ]);
+    .order("created_at", { ascending: true })
+    .limit(1);
 
   if (error) {
-    alert("Error guardando cancha: " + error.message);
+    alert("Error cargando tu recinto: " + error.message);
     return;
   }
 
-  alert("Cancha creada 🔥");
+  const recinto = recintos[0] ?? null;
+  const canchas = (recinto?.courts ?? []).sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+  let reservas = [];
 
-  setCourtName("");
-  setCourtSport("");
-  setCourtSurface("");
-  setCourtCapacity("");
-  setCourtPrice("");
+  if (canchas.length > 0) {
+    const { data, error: errorReservas } = await supabase
+      .from("bookings")
+      .select("*, courts ( name, sport ), profiles!bookings_user_id_fkey ( full_name, phone, city )")
+      .in("court_id", canchas.map((c) => c.id))
+      .in("status", ["pending", "confirmed"])
+      .gte("booking_date", sumarDias(hoy(), -DIAS_AGENDA))
+      .order("booking_date", { ascending: true })
+      .order("start_time", { ascending: true });
 
-  setScreen("home");
-};
-
-const fetchCourts = async () => {
-  const { data: venueData } = await supabase
-    .from("venues")
-    .select("*")
-    .eq("owner_id", user.id)
-    .single();
-
-  if (!venueData) {
-    alert("Primero debes crear un recinto");
-    return;
+    if (errorReservas) {
+      alert("Error cargando reservas: " + errorReservas.message);
+      return;
+    }
+    reservas = data;
   }
 
-  const { data, error } = await supabase
-    .from("courts")
-    .select("*")
-    .eq("venue_id", venueData.id)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    alert("Error cargando canchas: " + error.message);
-    return;
-  }
-
-  setCourts(data);
-  setScreen("myCourts");
+  setPanel({ recinto, canchas, reservas });
 };
 
-const fetchPendingBookings = async () => {
-  const { data, error } = await supabase
-    .from("bookings")
-    .select(`
-        *,
-        courts (
-          name,
-          sport,
-          venues (
-            name
-          )
-        ),
-        profiles!bookings_user_id_fkey (
-          full_name,
-          phone,
-          city
-        )
-      `)
-    .eq("status", "pending")
-    .order("created_at", { ascending: false });
+// Crea una cancha, o edita la del id. Devuelve un mensaje de error, o null si salió bien.
+const saveCourt = async (datos, id) => {
+  const { data, error } = id
+    ? await supabase.from("courts").update(datos).eq("id", id).select("id") // migración 004
+    : await supabase
+        .from("courts")
+        .insert([{ ...datos, venue_id: panel.recinto.id, is_active: true }])
+        .select("id");
 
-  if (error) {
-    alert("Error cargando reservas: " + error.message);
-    return;
-  }
+  // Sin permiso, Supabase no da error: simplemente no cambia ninguna fila.
+  if (error || data.length === 0) return "No pudimos guardar la cancha. Inténtalo más tarde.";
 
-  setBookings(data);
-  setScreen("bookingRequests");
+  await cargarPanel();
+  return null;
 };
 
-const formatDate = (date) => {
-  return date.toISOString().split("T")[0];
-};
-
-const getMonday = (date) => {
-  const d = new Date(date);
-
-  const day = d.getDay();
-
-  const diff =
-    day === 0
-      ? -6
-      : 1 - day;
-
-  d.setDate(d.getDate() + diff);
-
-  return d;
-};
-
-const addDays = (date, days) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-
-const calendarHours = Array.from({ length: 17 }, (_, i) => i + 8);
-
-const fetchCalendarBookings = async (startDateValue) => {
-  const start = new Date(startDateValue);
-  const end = addDays(start, 4);
+// Aprueba o rechaza una solicitud. Devuelve un mensaje de error, o null si salió bien.
+const updateBookingStatus = async (reserva, estado) => {
+  const choca =
+    estado === "confirmed" &&
+    panel.reservas.some((r) => r.status === "confirmed" && r.court_id === reserva.court_id && seCruzan(r, reserva));
+  if (choca) return "Ya aprobaste otra reserva en esa cancha y horario.";
 
   const { data, error } = await supabase
     .from("bookings")
-    .select(`
-      *,
-      courts (
-        name,
-        sport,
-        venues (
-          name,
-          owner_id
-        )
-      ),
-      profiles!bookings_user_id_fkey (
-        full_name,
-        phone,
-        city
-      )
-    `)
-    .eq("status", "confirmed")
-    .gte("booking_date", formatDate(start))
-    .lte("booking_date", formatDate(end))
-    .order("start_time", { ascending: true });
+    .update({ status: estado })
+    .eq("id", reserva.id)
+    .eq("status", "pending") // si el jugador la canceló mientras tanto, no se toca
+    .select("id");
 
-  if (error) {
-    alert("Error cargando calendario: " + error.message);
-    return;
-  }
+  if (error) return "No pudimos responder la solicitud. Inténtalo más tarde.";
 
-  const onlyMyBookings = data.filter(
-    (booking) => booking.courts?.venues?.owner_id === user.id
-  );
-
-  setCalendarBookings(onlyMyBookings);
+  await cargarPanel();
+  return data.length === 0 ? "Esta solicitud ya no está pendiente." : null;
 };
 
-
-const fetchCourtSchedule = async (courtId, dateValue) => {
-
-  const { data, error } = await supabase
-    .from("bookings")
-    .select("*")
-    .eq("court_id", courtId)
-    .eq("booking_date", dateValue)
-    .in("status", ["pending", "confirmed"]);
-
-  if (error) {
-    alert("Error cargando agenda");
-    return;
-  }
-
-  const hours = [];
-
-  for (let hour = 8; hour <= 23; hour++) {
-
-    const formattedHour =
-      hour.toString().padStart(2, "0") + ":00:00";
-
-    const occupied = data.some(
-      (booking) => booking.start_time === formattedHour
-    );
-
-    hours.push({
-      hour: formattedHour,
-      occupied,
-    });
-  }
-
-  setCourtSchedule(hours);
-};
 const fetchMyBookings = async () => {
   const { data: ownBookings, error: ownError } = await supabase
     .from("bookings")
@@ -593,70 +440,22 @@ const openBookingField = async (booking) => {
   setScreen("bookingField");
 };
 
-const updateBookingStatus = async (bookingId, newStatus) => {
-  const { error } = await supabase
-    .from("bookings")
-    .update({ status: newStatus })
-    .eq("id", bookingId);
-
-  if (error) {
-    alert("Error actualizando reserva: " + error.message);
-    return;
-  }
-
-  alert(
-    newStatus === "confirmed"
-      ? "Reserva aprobada 🔥"
-      : "Reserva rechazada"
-  );
-
-  await fetchPendingBookings();
-};
-
-const fetchAvailableCourts = async () => {
-
+const cargarRecintos = async () => {
   const { data, error } = await supabase
-    .from("courts")
-    .select(`
-      *,
-      venues (
-        name,
-        city,
-        address
-      )
-    `)
-    .eq("is_active", true)
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    alert("Error cargando canchas: " + error.message);
-    return;
-  }
-
-  setAvailableCourts(data);
-  setScreen("searchCourts");
+    .from("venues")
+    .select("*, courts ( sport, is_active, price_per_hour )")
+    .eq("status", "active");
+  if (data) setMapVenues(data);
+  return error;
 };
 
 const fetchAvailableVenues = async () => {
-  const { data, error } = await supabase
-    .from("venues")
-    .select("*")
-    .eq("status", "active")
-    .order("created_at", { ascending: false });
-
+  const error = await cargarRecintos();
   if (error) {
     alert("Error cargando recintos: " + error.message);
     return;
   }
-
-  setAvailableVenues(data);
   setScreen("searchVenues");
-};
-
-// Desde el mapa: "Volver" lleva a la lista de recintos, así que hay que dejarla cargada.
-const openVenueFromMap = (venue) => {
-  setAvailableVenues(mapVenues);
-  openVenueCourts(venue);
 };
 
 // "lugar" llega solo cuando se crea desde una cancha del mapa.
@@ -680,7 +479,7 @@ const openVenueCourts = async (venue) => {
     `)
     .eq("venue_id", venue.id)
     .eq("is_active", true)
-    .order("created_at", { ascending: false });
+    .order("name");
 
   if (error) {
     alert("Error cargando canchas del recinto");
@@ -691,103 +490,52 @@ const openVenueCourts = async (venue) => {
   setScreen("venueCourts");
 };
 
-const openBookingRequest = async (court) => {
-  const monday = getMonday(new Date());
-  const mondayString = formatDate(monday);
-
+const openBookingRequest = (court) => {
   setSelectedCourt(court);
-  setBookingCalendarStartDate(mondayString);
-  setBookingCalendarBookings([]);
-
-  await fetchBookingCalendar(court.id, mondayString);
-
   setScreen("bookingCreate");
 };
 
-const fetchBookingCalendar = async (courtId, startDateValue) => {
-  const start = new Date(startDateValue);
-  const end = addDays(start, 6);
-
+// Reservas vigentes de una cancha entre dos fechas, o null si falló.
+const cargarAgenda = async (courtId, desde, hasta) => {
   const { data, error } = await supabase
     .from("bookings")
-    .select("*")
+    .select("booking_date, start_time, end_time")
     .eq("court_id", courtId)
-    .gte("booking_date", formatDate(start))
-    .lte("booking_date", formatDate(end))
+    .gte("booking_date", desde)
+    .lte("booking_date", hasta)
     .in("status", ["pending", "confirmed"]);
-
-  if (error) {
-    alert("Error cargando agenda");
-    return;
-  }
-
-  setBookingCalendarBookings(data);
+  return error ? null : data;
 };
 
-const saveBookingRequest = async () => {
-  if (!selectedCourt || !bookingDate || !bookingStartTime || !bookingEndTime) {
-    alert("Completa fecha y horario");
-    return;
-  }
-
-  const timeToMinutes = (time) => {
-    const [hours, minutes] = time.split(":").map(Number);
-    return hours * 60 + minutes;
+// Solicita una hora. Devuelve un mensaje de error, o null si salió bien.
+const requestBookingSlot = async (court, fecha, hora) => {
+  const reserva = {
+    booking_date: fecha,
+    start_time: `${hora}:00`,
+    end_time: `${textoHora(minutos(hora) + 60)}:00`,
   };
 
-  const newStart = timeToMinutes(bookingStartTime);
-  const newEnd = timeToMinutes(bookingEndTime);
-
-  if (newEnd <= newStart) {
-    alert("La hora de término debe ser mayor que la hora de inicio");
-    return;
-  }
-
-  const { data: existingBookings, error: bookingCheckError } = await supabase
-    .from("bookings")
-    .select("*")
-    .eq("court_id", selectedCourt.id)
-    .eq("booking_date", bookingDate)
-    .in("status", ["pending", "confirmed"]);
-
-  if (bookingCheckError) {
-    alert("Error verificando disponibilidad");
-    return;
-  }
-
-  const hasConflict = existingBookings.some((booking) => {
-    const existingStart = timeToMinutes(booking.start_time);
-    const existingEnd = timeToMinutes(booking.end_time);
-
-    return newStart < existingEnd && newEnd > existingStart;
-  });
-
-  if (hasConflict) {
-    alert("Horario no disponible 🚫");
-    return;
-  }
+  // Se vuelve a mirar justo antes: otra persona pudo pedir la misma hora.
+  const vigentes = await cargarAgenda(court.id, fecha, fecha);
+  if (!vigentes) return "No pudimos comprobar si la hora sigue libre. Inténtalo otra vez.";
+  if (vigentes.some((r) => seCruzan(r, reserva))) return "Alguien acaba de pedir esa hora. Elige otra.";
 
   const { error } = await supabase.from("bookings").insert([
     {
-      court_id: selectedCourt.id,
+      ...reserva,
+      court_id: court.id,
       user_id: user.id,
       match_id: null,
-      booking_date: bookingDate,
-      start_time: bookingStartTime,
-      end_time: bookingEndTime,
       status: "pending",
-      price_total: selectedCourt.price_per_hour,
+      price_total: court.price_per_hour,
       payment_status: "unpaid",
     },
   ]);
 
-  if (error) {
-    alert("Error solicitando reserva: " + error.message);
-    return;
-  }
+  if (error) return "No pudimos enviar la solicitud: " + error.message;
 
-  alert("Reserva solicitada 🔥");
-  setScreen("home");
+  await fetchMyBookings();
+  return null;
 };
 
 const joinBooking = async (bookingId, userId, attendanceStatus = "confirmed") => {
@@ -845,39 +593,6 @@ const joinBooking = async (bookingId, userId, attendanceStatus = "confirmed") =>
 
   alert("Respuesta guardada ⚽");
   setSelectedBooking(null);
-  setScreen("home");
-};
-
-const requestBookingSlot = async (dateValue, startHour) => {
-  const startTime = `${String(startHour).padStart(2, "0")}:00:00`;
-  const endHour = startHour + 1;
-  const endTime =
-    endHour === 24
-      ? "00:00:00"
-      : `${String(endHour).padStart(2, "0")}:00:00`;
-
-  const { error } = await supabase.from("bookings").insert([
-    {
-      court_id: selectedCourt.id,
-      user_id: user.id,
-      match_id: null,
-      booking_date: dateValue,
-      start_time: startTime,
-      end_time: endTime,
-      status: "pending",
-      price_total: selectedCourt.price_per_hour,
-      payment_status: "unpaid",
-    },
-  ]);
-
-  if (error) {
-    alert("Error solicitando reserva: " + error.message);
-    return;
-  }
-
-  alert("Reserva solicitada 🔥");
-
-  await fetchBookingCalendar(selectedCourt.id, bookingCalendarStartDate);
   setScreen("home");
 };
 
@@ -1065,153 +780,20 @@ const fetchParticipants = async (matchId) => {
   setParticipants(data);
 };
 
- if (!user) {
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-10 flex items-center">
-      <div className="max-w-md mx-auto w-full">
-        <div className="text-center mb-8">
-          <h1 className="text-5xl font-black text-yellow-500">
-            LT Sport
-          </h1>
-
-          <p className="text-zinc-400 mt-3">
-            Organiza partidos, conecta jugadores y vive el deporte local.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
-          <div className="grid grid-cols-2 gap-3 mb-6">
-            <button
-              onClick={() => setAuthMode("login")}
-              className={`py-3 rounded-2xl font-bold transition ${
-                authMode === "login"
-                  ? "bg-yellow-500 text-black"
-                  : "bg-zinc-800 text-white"
-              }`}
-            >
-              Iniciar sesión
-            </button>
-
-            <button
-              onClick={() => setAuthMode("register")}
-              className={`py-3 rounded-2xl font-bold transition ${
-                authMode === "register"
-                  ? "bg-yellow-500 text-black"
-                  : "bg-zinc-800 text-white"
-              }`}
-            >
-              Crear cuenta
-            </button>
-          </div>
-
-          <input
-            type="email"
-            placeholder="Correo electrónico"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <input
-            type="password"
-            placeholder="Contraseña"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          {authMode === "register" && (
-            <>
-              <div className="border-t border-zinc-800 my-5"></div>
-
-              <p className="text-sm text-zinc-400 mb-3">
-                Datos para crear cuenta
-              </p>
-
-              <input
-                type="text"
-                placeholder="Nombre completo"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-              />
-
-              <input
-                type="text"
-                placeholder="Teléfono"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-              />
-
-              <select
-                value={region}
-                onChange={(e) => {
-                  setRegion(e.target.value);
-                  setCityProfile("");
-                }}
-                className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-              >
-                <option value="">Selecciona región</option>
-
-                {chileRegions.map((item) => (
-                  <option key={item.region} value={item.region}>
-                    {item.region}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={cityProfile}
-                onChange={(e) => setCityProfile(e.target.value)}
-                className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-              >
-                <option value="">Selecciona comuna</option>
-
-                {chileRegions
-                  .find((item) => item.region === region)
-                  ?.cities.map((city) => (
-                    <option key={city} value={city}>
-                      {city}
-                    </option>
-                  ))}
-              </select>
-
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-6"
-              >
-                <option value="player">Jugador</option>
-                <option value="venue_admin">Administrador de cancha</option>
-              </select>
-
-              <button
-                onClick={handleRegister}
-                className="w-full bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-              >
-                Crear cuenta
-              </button>
-            </>
-          )}
-
-          {authMode === "login" && (
-            <button
-              onClick={handleLogin}
-              className="w-full bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-            >
-              Iniciar sesión
-            </button>
-          )}
-        </div>
-
-        <p className="text-center text-xs text-zinc-600 mt-6">
-          LT Sport · Deportes locales en equipo
-        </p>
-      </div>
-    </div>
-  );
+if (!sesionLista) {
+  return <div className="min-h-screen bg-[#0b0a08]" />;
 }
+
+if (!user) return <Acceso onEntrar={handleLogin} onCrear={handleRegister} />;
+
+ const esAdmin = profile?.role === "venue_admin";
+ const zona = zonaElegida
+  ? { ...zonaElegida, elegida: true }
+  : { ciudad: profile?.city || "Temuco", punto: null, elegida: false };
+ // Solicitudes que todavía se pueden responder.
+ const solicitudes = (panel?.reservas ?? []).filter(
+  (r) => r.status === "pending" && !yaEmpezo(r.booking_date, r.start_time)
+ );
 
  // Botones de la barra de abajo, iguales en toda la app.
  const navegacion = {
@@ -1220,6 +802,12 @@ const fetchParticipants = async (matchId) => {
   onPartidos: fetchMatches,
   onReservas: fetchMyBookings,
   onPerfil: openProfile,
+  // Solo administrador
+  esAdmin,
+  solicitudes: solicitudes.length,
+  onSolicitudes: () => setScreen("bookingRequests"),
+  onAgenda: () => setScreen("calendar"),
+  onCanchas: () => setScreen("myCourts"),
  };
 
  // Todas las pantallas con sesión iniciada. La barra de abajo se agrega
@@ -1307,723 +895,50 @@ if (screen === "myVenue") {
 
 if (screen === "myCourts") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Mis canchas
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Agrega y administra tus canchas deportivas.
-          </p>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-
-          <input
-            type="text"
-            placeholder="Nombre cancha"
-            value={courtName}
-            onChange={(e) => setCourtName(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <select
-            value={courtSport}
-            onChange={(e) => setCourtSport(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          >
-            <option value="">Selecciona deporte</option>
-            <option value="Fútbol">Fútbol</option>
-            <option value="Fútbol 7">Fútbol 7</option>
-            <option value="Pádel">Pádel</option>
-            <option value="Tenis">Tenis</option>
-            <option value="Basketball">Basketball</option>
-          </select>
-
-          <select
-            value={courtSurface}
-            onChange={(e) => setCourtSurface(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          >
-            <option value="">Tipo superficie</option>
-            <option value="Sintético">Sintético</option>
-            <option value="Cemento">Cemento</option>
-            <option value="Pasto natural">Pasto natural</option>
-            <option value="Madera">Madera</option>
-          </select>
-
-          <input
-            type="number"
-            placeholder="Capacidad jugadores"
-            value={courtCapacity}
-            onChange={(e) => setCourtCapacity(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-          />
-
-          <input
-            type="number"
-            placeholder="Precio por hora"
-            value={courtPrice}
-            onChange={(e) => setCourtPrice(e.target.value)}
-            className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-6"
-          />
-
-          <button
-            onClick={saveCourt}
-            className="w-full bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-          >
-            Guardar cancha
-          </button>
-
-          <div className="mt-6 space-y-4">
-            <h2 className="text-xl font-bold text-yellow-500">
-              Canchas registradas
-            </h2>
-
-            {courts.length === 0 ? (
-              <p className="text-zinc-400">
-                Aún no tienes canchas creadas
-              </p>
-            ) : (
-              courts.map((court) => (
-                <div
-                  key={court.id}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-                >
-
-                  <h3 className="text-lg font-bold text-yellow-500">
-                    {court.name}
-                  </h3>
-
-                  <p className="text-zinc-300 mt-2">
-                    Deporte: {court.sport}
-                  </p>
-
-                  <p className="text-zinc-300">
-                    Superficie: {court.surface_type}
-                  </p>
-
-                  <p className="text-zinc-300">
-                    Capacidad: {court.capacity} jugadores
-                  </p>
-
-                  <p className="text-zinc-300">
-                    Precio: ${court.price_per_hour} / hora
-                  </p>
-
-                </div>
-              ))
-            )}
-          </div>
-
-          <button
-            onClick={() => setScreen("home")}
-            className="w-full mt-4 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-
-          <button
-            onClick={() => setScreen("home")}
-            className="w-full mt-4 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-
-        </div>
-
-      </div>
-
-    </div>
-    
+    <MisCanchas
+      recinto={panel?.recinto}
+      canchas={panel?.canchas ?? []}
+      cargando={!panel}
+      onGuardar={saveCourt}
+      onVolver={() => setScreen("home")}
+      onMiRecinto={openMyVenue}
+    />
   );
 }
 
 if (screen === "bookingRequests") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-      <div className="max-w-md mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Reservas pendientes
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Revisa las solicitudes de reserva de tus canchas.
-          </p>
-        </div>
-
-        {bookings.length === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">
-              No tienes reservas pendientes
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {bookings.map((booking) => (
-              <div
-                key={booking.id}
-                className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-              >
-                <h3 className="text-xl font-bold text-yellow-500">
-                  {booking.courts?.name || "Cancha"}
-                </h3>
-
-                <p className="text-zinc-400 mt-1">
-                  {booking.courts?.sport}
-                </p>
-
-                <div className="mt-4 space-y-2 text-sm text-zinc-300">
-                  <p>🏟 Recinto: {booking.courts?.venues?.name || "Sin recinto"}</p>
-                  <p>📅 Fecha: {booking.booking_date}</p>
-                  <p>
-                    ⏰ Hora: {booking.start_time} - {booking.end_time}
-                  </p>
-                  <p>
-                    💰 Precio: ${booking.price_total}
-                  </p>
-                  <p>
-                    👤 Jugador: {booking.profiles?.full_name || "Sin nombre"}
-                  </p>
-                  <p>
-                    📞 Teléfono: {booking.profiles?.phone || "Sin teléfono"}
-                  </p>
-                  <p>
-                    📍 Ciudad: {booking.profiles?.city || "Sin ciudad"}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 mt-5">
-                  <button
-                    onClick={() => updateBookingStatus(booking.id, "confirmed")}
-                    className="bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                  >
-                    Aprobar
-                  </button>
-
-                  <button
-                    onClick={() => updateBookingStatus(booking.id, "rejected")}
-                    className="bg-red-600 text-white font-bold py-3 rounded-2xl"
-                  >
-                    Rechazar
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-      </div>
-    </div>
-  );
-}
-
-if (screen === "searchCourts") {
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-
-      <div className="max-w-md mx-auto">
-
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Buscar cancha
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Explora canchas deportivas disponibles.
-          </p>
-        </div>
-
-        {availableCourts.length === 0 ? (
-
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">
-              No hay canchas disponibles
-            </p>
-          </div>
-
-        ) : (
-
-          <div className="space-y-4">
-
-            {availableCourts.map((court) => (
-
-              <div
-                key={court.id}
-                className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-              >
-
-                <h2 className="text-xl font-bold text-yellow-500">
-                  {court.name}
-                </h2>
-
-                <p className="text-zinc-400 mt-1">
-                  {court.sport}
-                </p>
-
-                <div className="mt-4 space-y-2 text-sm text-zinc-300">
-
-                  <p>
-                    🏟 Recinto: {court.venues?.name}
-                  </p>
-
-                  <p>
-                    📍 Ciudad: {court.venues?.city}
-                  </p>
-
-                  <p>
-                    📌 Dirección: {court.venues?.address}
-                  </p>
-
-                  <p>
-                    👥 Capacidad: {court.capacity}
-                  </p>
-
-                  <p>
-                    ⚽ Superficie: {court.surface_type}
-                  </p>
-
-                  <p>
-                    💰 ${court.price_per_hour} / hora
-                  </p>
-
-                </div>
-
-                <button
-                  onClick={() => openBookingRequest(court)}
-                  className="w-full mt-5 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                >
-                  Solicitar reserva
-                </button>
-
-                <div className="mt-5">
-
-                  <input
-                    type="date"
-                    value={scheduleDate}
-                    onChange={(e) => setScheduleDate(e.target.value)}
-                    className="w-full p-3 rounded-xl bg-zinc-800 border border-zinc-700 mb-4"
-                  />
-
-                  <button
-                    onClick={() => fetchCourtSchedule(court.id, scheduleDate)}
-                    className="w-full bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-                  >
-                    Ver agenda
-                  </button>
-
-                  {courtSchedule.length > 0 && (
-
-                  <div className="mt-5 space-y-2">
-
-                    {courtSchedule.map((slot) => (
-
-                      <div
-                        key={slot.hour}
-                        className={`p-3 rounded-xl text-center font-semibold ${
-                          slot.occupied
-                            ? "bg-red-600 text-white"
-                            : "bg-green-600 text-white"
-                        }`}
-                      >
-
-                        {slot.hour.slice(0, 5)} — {" "}
-                        {slot.occupied
-                          ? "Reservada"
-                          : "Disponible"}
-
-                      </div>
-
-                    ))}
-
-                  </div>
-
-                )}
-
-                </div>
-
-              </div>
-
-            ))}
-
-          </div>
-
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-
-      </div>
-
-    </div>
-  );
-}
-
-if (screen === "bookingCreate" && selectedCourt) {
-  const startDate = getMonday(new Date(bookingCalendarStartDate));
-
-  const weekDays = Array.from({ length: 7 }, (_, i) =>
-    addDays(startDate, i)
-  );
-
-  const bookingHours = Array.from({ length: 16 }, (_, i) => i + 8);
-
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white px-4 py-6">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-3xl font-bold text-yellow-500">
-              Solicitar reserva
-            </h1>
-
-            <p className="text-zinc-400 mt-1">
-              Selecciona un horario disponible.
-            </p>
-          </div>
-
-          <button
-            onClick={() => setScreen("searchCourts")}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-        </div>
-
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
-          <h2 className="text-xl font-bold text-yellow-500">
-            {selectedCourt.name}
-          </h2>
-
-          <p className="text-zinc-400 mt-1">
-            {selectedCourt.venues?.name}
-          </p>
-
-          <div className="mt-4 space-y-2 text-sm text-zinc-300">
-            <p>📍 {selectedCourt.venues?.city}</p>
-            <p>📌 {selectedCourt.venues?.address}</p>
-            <p>⚽ {selectedCourt.sport}</p>
-            <p>💰 ${selectedCourt.price_per_hour} / hora</p>
-          </div>
-        </div>
-
-        <div className="flex gap-3 mb-6">
-          <button
-            onClick={async () => {
-              const previousWeek = addDays(startDate, -7);
-              const previousWeekString = formatDate(previousWeek);
-
-              setBookingCalendarStartDate(previousWeekString);
-              await fetchBookingCalendar(selectedCourt.id, previousWeekString);
-            }}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            ← Semana anterior
-          </button>
-
-          <button
-            onClick={async () => {
-              const todayMonday = getMonday(new Date());
-              const todayString = formatDate(todayMonday);
-
-              setBookingCalendarStartDate(todayString);
-              await fetchBookingCalendar(selectedCourt.id, todayString);
-            }}
-            className="bg-yellow-500 text-black font-bold px-5 py-3 rounded-2xl"
-          >
-            Hoy
-          </button>
-
-          <button
-            onClick={async () => {
-              const nextWeek = addDays(startDate, 7);
-              const nextWeekString = formatDate(nextWeek);
-
-              setBookingCalendarStartDate(nextWeekString);
-              await fetchBookingCalendar(selectedCourt.id, nextWeekString);
-            }}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            Semana siguiente →
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <div className="min-w-[1200px]">
-            <div className="grid grid-cols-8 gap-2 mb-2">
-              <div></div>
-
-              {weekDays.map((day) => (
-                <div
-                  key={day.toISOString()}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center"
-                >
-                  <p className="text-yellow-500 font-bold">
-                    {day.toLocaleDateString("es-CL", {
-                      weekday: "short",
-                    })}
-                  </p>
-
-                  <p className="text-zinc-300 mt-1">
-                    {day.getDate()}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            {bookingHours.map((hour) => (
-              <div
-                key={hour}
-                className="grid grid-cols-8 gap-2 mb-2"
-              >
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl flex items-center justify-center font-bold text-zinc-300">
-                  {hour}:00
-                </div>
-
-                {weekDays.map((day) => {
-                  const formattedDate = formatDate(day);
-
-                  const occupied = bookingCalendarBookings.some((booking) => {
-                    const bookingStartHour = parseInt(
-                      booking.start_time.split(":")[0]
-                    );
-
-                    return (
-                      booking.booking_date === formattedDate &&
-                      bookingStartHour === hour
-                    );
-                  });
-
-                  return (
-                    <button
-                      key={formattedDate + hour}
-                      disabled={occupied}
-                      onClick={() => requestBookingSlot(formattedDate, hour)}
-                      className={`rounded-2xl border min-h-[90px] p-2 font-semibold ${
-                        occupied
-                          ? "bg-red-600 border-red-500 text-white cursor-not-allowed"
-                          : "bg-green-600 border-green-500 text-white"
-                      }`}
-                    >
-                      {occupied ? "Reservada" : "Disponible"}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+    <Solicitudes
+      solicitudes={solicitudes}
+      cargando={!panel}
+      onResponder={updateBookingStatus}
+      onVolver={() => setScreen("home")}
+      onAgenda={navegacion.onAgenda}
+    />
   );
 }
 
 if (screen === "calendar") {
-
-  const startDate = getMonday(new Date(calendarStartDate));
-
-  const weekDays = Array.from({ length: 7 }, (_, i) =>
-    addDays(startDate, i)
-  );
-
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-4 py-6">
+    <Agenda
+      canchas={panel?.canchas ?? []}
+      reservas={panel?.reservas ?? []}
+      cargando={!panel}
+      diasAtras={DIAS_AGENDA}
+      onVolver={() => setScreen("home")}
+      onAgregarCancha={navegacion.onCanchas}
+    />
+  );
+}
 
-      <div className="max-w-7xl mx-auto">
-
-        <div className="flex items-center justify-between mb-6">
-
-          <div>
-            <h1 className="text-3xl font-bold text-yellow-500">
-              Calendario
-            </h1>
-
-            <p className="text-zinc-400 mt-1">
-              Agenda semanal de reservas confirmadas
-            </p>
-          </div>
-
-          <button
-            onClick={() => setScreen("home")}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            Volver
-          </button>
-
-        </div>
-
-        <div className="flex gap-3 mb-6">
-
-          <button
-            onClick={() => {
-              const previousWeek = addDays(startDate, -7);
-              const previousWeekString = formatDate(previousWeek);
-
-              setCalendarStartDate(previousWeekString);
-              fetchCalendarBookings(previousWeekString);
-            }}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            ← Semana anterior
-          </button>
-
-          <button
-            onClick={() => {
-              const todayMonday = getMonday(new Date());
-              const todayString = formatDate(todayMonday);
-
-              setCalendarStartDate(todayString);
-              fetchCalendarBookings(todayString);
-            }}
-            className="bg-yellow-500 text-black font-bold px-5 py-3 rounded-2xl"
-          >
-            Hoy
-          </button>
-
-          <button
-            onClick={() => {
-              const nextWeek = addDays(startDate, 7);
-              const nextWeekString = formatDate(nextWeek);
-
-              setCalendarStartDate(nextWeekString);
-              fetchCalendarBookings(nextWeekString);
-            }}
-            className="bg-zinc-800 border border-zinc-700 px-5 py-3 rounded-2xl"
-          >
-            Semana siguiente →
-          </button>
-
-        </div>
-
-        <div className="overflow-x-auto">
-
-          <div className="min-w-[900px]">
-
-            <div className="grid grid-cols-8 gap-2 mb-2">
-
-              <div></div>
-
-              {weekDays.map((day) => (
-
-                <div
-                  key={day.toISOString()}
-                  className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 text-center"
-                >
-
-                  <p className="text-yellow-500 font-bold">
-                    {day.toLocaleDateString("es-CL", {
-                      weekday: "short",
-                    })}
-                  </p>
-
-                  <p className="text-zinc-300 mt-1">
-                    {day.getDate()}
-                  </p>
-
-                </div>
-
-              ))}
-
-            </div>
-
-            {calendarHours.map((hour) => (
-
-              <div
-                key={hour}
-                className="grid grid-cols-8 gap-2 mb-2"
-              >
-
-                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl flex items-center justify-center font-bold text-zinc-300">
-
-                  {hour === 24 ? "00" : hour}:00
-
-                </div>
-
-                {weekDays.map((day) => {
-
-                  const formattedDate = formatDate(day);
-
-                  const booking = calendarBookings.find((b) => {
-
-                    const bookingHour =
-                      parseInt(b.start_time.split(":")[0]);
-
-                    return (
-                      b.booking_date === formattedDate &&
-                      bookingHour === hour
-                    );
-                  });
-
-                  return (
-
-                    <div
-                      key={formattedDate + hour}
-                      className={`rounded-2xl border min-h-[90px] p-2 ${
-                        booking
-                          ? "bg-red-600 border-red-500"
-                          : "bg-zinc-900 border-zinc-800"
-                      }`}
-                    >
-
-                      {booking ? (
-
-                        <div>
-
-                          <p className="font-bold text-sm">
-                            {booking.courts?.name}
-                          </p>
-
-                          <p className="text-xs mt-1">
-                            {booking.start_time.slice(0, 5)}
-                            {" - "}
-                            {booking.end_time.slice(0, 5)}
-                          </p>
-
-                          <p className="text-xs mt-1">
-                            {booking.profiles?.full_name}
-                          </p>
-
-                        </div>
-
-                      ) : (
-
-                        <div className="h-full flex items-center justify-center text-zinc-500 text-sm">
-                          Disponible
-                        </div>
-
-                      )}
-
-                    </div>
-
-                  );
-                })}
-
-              </div>
-
-            ))}
-
-          </div>
-
-        </div>
-
-      </div>
-
-    </div>
+if (screen === "bookingCreate" && selectedCourt) {
+  return (
+    <ReservarCancha
+      cancha={selectedCourt}
+      cargarAgenda={cargarAgenda}
+      onReservar={requestBookingSlot}
+      onVolver={() => setScreen("venueCourts")}
+    />
   );
 }
 
@@ -2066,10 +981,6 @@ const visitPositions = [
 
 const confirmedParticipants = bookingParticipants.filter(
   (player) => player.attendance_status === "confirmed" || !player.attendance_status
-);
-
-const pendingParticipants = bookingParticipants.filter(
-  (player) => player.attendance_status === "pending"
 );
 
 const localPlayers = confirmedParticipants.filter(
@@ -2268,134 +1179,35 @@ const renderPlayer = (player, index) => (
 
 if (screen === "searchVenues") {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-      <div className="max-w-md mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            Recintos deportivos
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            Elige un recinto para ver sus canchas disponibles.
-          </p>
-        </div>
-
-        {availableVenues.length === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">
-              No hay recintos disponibles
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {availableVenues.map((venue) => (
-              <div
-                key={venue.id}
-                className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-              >
-                <h2 className="text-xl font-bold text-yellow-500">
-                  {venue.name}
-                </h2>
-
-                <div className="mt-4 space-y-2 text-sm text-zinc-300">
-                  <p>📍 Comuna: {venue.city}</p>
-                  <p>📌 Dirección: {venue.address}</p>
-                  <p>📞 Teléfono: {venue.phone}</p>
-                  <p>📝 {venue.description}</p>
-                </div>
-
-                <button
-                  onClick={() => openVenueCourts(venue)}
-                  className="w-full mt-5 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                >
-                  Ver canchas
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          onClick={() => setScreen("home")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-      </div>
-    </div>
+    <BuscarCancha
+      recintos={mapVenues}
+      zona={zona}
+      onVolver={() => setScreen("home")}
+      onVerCanchas={openVenueCourts}
+      onCrearPartido={openCreateMatch}
+    />
   );
 }
 
 if (screen === "venueCourts" && selectedVenue) {
   return (
-    <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-      <div className="max-w-md mx-auto">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-yellow-500">
-            {selectedVenue.name}
-          </h1>
-
-          <p className="text-zinc-400 mt-2">
-            {selectedVenue.city} · {selectedVenue.address}
-          </p>
-        </div>
-
-        {venueCourts.length === 0 ? (
-          <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 text-center">
-            <p className="text-zinc-400">
-              Este recinto aún no tiene canchas disponibles
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {venueCourts.map((court) => (
-              <div
-                key={court.id}
-                className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5"
-              >
-                <h2 className="text-xl font-bold text-yellow-500">
-                  {court.name}
-                </h2>
-
-                <p className="text-zinc-400 mt-1">
-                  {court.sport}
-                </p>
-
-                <div className="mt-4 space-y-2 text-sm text-zinc-300">
-                  <p>⚽ Superficie: {court.surface_type}</p>
-                  <p>👥 Capacidad: {court.capacity}</p>
-                  <p>💰 ${court.price_per_hour} / hora</p>
-                </div>
-
-                <button
-                  onClick={() => openBookingRequest(court)}
-                  className="w-full mt-5 bg-yellow-500 text-black font-bold py-3 rounded-2xl"
-                >
-                  Agendar cancha
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          onClick={() => setScreen("searchVenues")}
-          className="w-full mt-6 bg-zinc-800 border border-zinc-700 py-3 rounded-2xl"
-        >
-          Volver
-        </button>
-      </div>
-    </div>
+    <CanchasRecinto
+      recinto={selectedVenue}
+      canchas={venueCourts}
+      onVolver={() => setScreen("searchVenues")}
+      onReservar={openBookingRequest}
+    />
   );
 }
 
-  if (profile?.role !== "venue_admin") {
+  if (!esAdmin) {
     return (
       <HomeJugador
-        profile={profile}
         partidos={homeMatches}
+        zona={zona}
+        onZona={setZonaElegida}
         recintos={mapVenues}
-        onVerRecinto={openVenueFromMap}
+        onVerRecinto={openVenueCourts}
         cargando={homeLoading}
         onCrearPartido={openCreateMatch}
         navegacion={navegacion}
@@ -2407,122 +1219,19 @@ if (screen === "venueCourts" && selectedVenue) {
   }
 
   return (
-  <div className="min-h-screen bg-zinc-950 text-white px-6 py-8">
-    <div className="max-w-md mx-auto">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-yellow-500">LT Sport</h1>
-        <p className="text-zinc-400 mt-2">Organiza, juega y conecta con tu comunidad deportiva.</p>
-      </div>
-
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 mb-6">
-        <h2 className="text-2xl font-semibold">
-          Hola, {profile?.full_name || user.email} 👋
-        </h2>
-        <p className="text-zinc-400 mt-1">{profile?.city}</p>
-      </div>
-
-      {profile?.role === "venue_admin" ? (
-  <div className="grid grid-cols-2 gap-4">
-    <button
-      className="bg-yellow-500 text-black font-semibold rounded-2xl p-4"
-      onClick={openMyVenue}
-    >
-      Mi recinto
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={fetchCourts}
-    >
-      Mis canchas
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={fetchPendingBookings}
-    >
-      Reservas pendientes
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={() => {
-        const monday = getMonday(new Date());
-        const mondayString = formatDate(monday);
-
-        setCalendarStartDate(mondayString);
-        fetchCalendarBookings(mondayString);
-        setScreen("calendar");
-      }}
-    >
-      Calendario
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={openProfile}
-    >
-      Mi perfil
-    </button>
-
-    <button
-      className="bg-red-600 text-white font-semibold rounded-2xl p-4"
-      onClick={handleLogout}
-    >
-      Cerrar sesión
-    </button>
-  </div>
-) : (
-  <div className="grid grid-cols-2 gap-4">
-    <button
-      className="bg-yellow-500 text-black font-semibold rounded-2xl p-4"
-      onClick={() => openCreateMatch()}
-    >
-      Crear partido
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={fetchAvailableVenues}
-    >
-      Buscar cancha
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={fetchMatches}
-    >
-      Mis partidos
-    </button>
-
-    <button className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={fetchMyBookings}
-    >
-      Mis reservas
-    </button>
-
-    <button
-      className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4"
-      onClick={openProfile}
-    >
-      Mi perfil
-    </button>
-
-    <button
-      className="bg-red-600 text-white font-semibold rounded-2xl p-4"
-      onClick={handleLogout}
-    >
-      Cerrar sesión
-    </button>
-  </div>
-  )}
-    </div>
-  </div>
-);
+    <InicioAdmin
+      perfil={profile}
+      panel={panel}
+      solicitudes={solicitudes}
+      onResponder={updateBookingStatus}
+      onMiRecinto={openMyVenue}
+      navegacion={navegacion}
+      onCerrarSesion={handleLogout}
+    />
+  );
  };
 
  // El inicio del jugador y "Crear partido" ya traen su propia barra.
- const esAdmin = profile?.role === "venue_admin";
  const traeSuBarra = (screen === "home" && !esAdmin) || screen === "createMatch";
  if (traeSuBarra) return renderPantalla();
 
@@ -2533,13 +1242,16 @@ if (screen === "venueCourts" && selectedVenue) {
   myBookings: "reservas",
   bookingField: "reservas",
   profile: "perfil",
+  bookingRequests: "solicitudes",
+  calendar: "agenda",
+  myCourts: "canchas",
  };
  const activo = secciones[screen === "matchDetail" ? detalleDesde : screen] ?? null;
 
  return (
   <>
     {/* Espacio para que la barra no tape el final de la pantalla */}
-    <div className="bg-zinc-950 pb-24">{renderPantalla()}</div>
+    <div className="bg-[#0b0a08] pb-24">{renderPantalla()}</div>
     <BarraInferior activo={activo} navegacion={navegacion} />
   </>
  );
