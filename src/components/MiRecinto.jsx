@@ -1,11 +1,9 @@
 import { useState } from "react";
 import CampoUbicacion from "./CampoUbicacion";
 import { EncabezadoPantalla } from "./piezas";
-import { chileRegions } from "../data/chileCities";
+import { SelectorComuna } from "./campos";
+import { claseCampo, clasePrincipal } from "../lib/estilos";
 import { puntoDe } from "../lib/geo";
-
-const claseCampo =
-  "mt-1 w-full rounded-xl border border-white/10 bg-[#15130f] px-3 py-2.5 text-[15px] text-white outline-none focus:border-[#e8b65a]/60 [color-scheme:dark]";
 
 // recinto: el ya registrado, o null para mostrar el formulario.
 // onGuardar y onUbicar devuelven un mensaje de error, o null si salió bien.
@@ -50,16 +48,7 @@ export default function MiRecinto({ recinto, ciudadInicial, onGuardar, onUbicar,
               </label>
               <label className="block">
                 Comuna
-                <select value={datos.city} onChange={cambiar("city")} className={claseCampo}>
-                  <option value="">Elige una comuna</option>
-                  {chileRegions.map((r) => (
-                    <optgroup key={r.region} label={r.region}>
-                      {r.cities.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                <SelectorComuna valor={datos.city} onCambiar={(city) => setDatos((d) => ({ ...d, city }))} />
               </label>
               <label className="block">
                 Dirección
@@ -91,7 +80,7 @@ export default function MiRecinto({ recinto, ciudadInicial, onGuardar, onUbicar,
           <button
             type="submit"
             disabled={!listo || enviando}
-            className="w-full rounded-2xl bg-gradient-to-b from-[#f6cf86] to-[#d99a3e] py-3.5 text-base font-semibold text-black disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b65a]"
+            className={clasePrincipal}
           >
             {enviando ? "Guardando…" : recinto ? "Guardar ubicación" : "Guardar recinto"}
           </button>

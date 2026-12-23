@@ -19,13 +19,17 @@ const masCercano = (lugares, punto) => {
   return mejor;
 };
 
+const deportesDe = (recinto) => [
+  ...new Set((recinto.courts ?? []).filter((c) => c.is_active).map((c) => c.sport).filter(Boolean)),
+];
+
 export const armarLugares = (recintos, partidos) => {
   const lugares = CANCHAS.map((c) => ({ ...c, recinto: null, partidos: [] }));
 
   for (const r of recintos) {
     const punto = puntoDe(r);
     if (!punto) continue;
-    const deportes = [...new Set((r.courts ?? []).filter((c) => c.is_active).map((c) => c.sport).filter(Boolean))];
+    const deportes = deportesDe(r);
     const conocida = masCercano(lugares.filter((l) => !l.recinto), punto);
     if (conocida) {
       // La cancha conocida ya está en la app: manda lo que registró su dueño.
@@ -48,3 +52,12 @@ export const armarLugares = (recintos, partidos) => {
 
   return lugares;
 };
+
+// Para la lista de "Buscar cancha": lo mismo que el mapa, más los recintos que
+// todavía no marcan su punto (en el mapa no se pueden dibujar).
+export const listarLugares = (recintos) => [
+  ...armarLugares(recintos, []),
+  ...recintos
+    .filter((r) => !puntoDe(r))
+    .map((r) => ({ id: r.id, nombre: r.name, ciudad: r.city, direccion: r.address || "", deportes: deportesDe(r), punto: null, recinto: r, partidos: [] })),
+];

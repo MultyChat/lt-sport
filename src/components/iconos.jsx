@@ -133,3 +133,16 @@ export const IconoRuta = (p) => (
     <path d="M9 14.5V12a1.5 1.5 0 0 1 1.5-1.5H15M13 8.5l2 2-2 2" />
   </Icono>
 );
+
+export const IconoCerrar = (p) => (
+  <Icono {...p}>
+    <path d="m6 6 12 12M18 6 6 18" />
+  </Icono>
+);
+
+export const IconoBandeja = (p) => (
+  <Icono {...p}>
+    <path d="M4 13 6.5 5h11L20 13v6H4v-6Z" />
+    <path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20" />
+  </Icono>
+);
