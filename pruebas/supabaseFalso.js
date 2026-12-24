@@ -30,6 +30,7 @@ const consulta = (tabla) => {
   return cadena;
 };
 
+export const URL_SERVICIOS = "https://servicios.test";
 export const USUARIO = { id: "yo", email: "yo@prueba.cl" };
 
 export const supabase = {

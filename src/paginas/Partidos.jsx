@@ -4,6 +4,7 @@ import Explorar from "../components/Explorar";
 import MisPartidos from "../components/MisPartidos";
 import { crearPartido, misPartidos, partidosProximos } from "../datos/partidos";
 import { useCarga } from "../lib/carga";
+import { avisamosA } from "../lib/formato";
 import { mostrarMensaje } from "../lib/mensajes";
 import { ir, volver } from "../lib/ruta";
 
@@ -41,14 +42,16 @@ export function PaginaMisPartidos({ usuario, pestana, onPestana, acciones }) {
   );
 }
 
-// "lugar" llega solo cuando se crea desde una cancha del mapa o del buscador.
-export function PaginaCrearPartido({ usuario, perfil, lugar, onCreado, navegacion }) {
+// "lugar" llega solo cuando se crea desde una cancha del mapa o del buscador, y
+// "repetir" es el partido anterior cuando se toca "Repetir partido".
+export function PaginaCrearPartido({ usuario, perfil, lugar, repetir, onCreado, navegacion }) {
   const publicar = async (datos) => {
-    const { error, sinInscribir } = await crearPartido(usuario.id, datos);
+    const { error, sinInscribir, sinAvisar, avisados } = await crearPartido(usuario.id, datos, datos.invitar ? repetir.id : null);
     if (error) return error;
     if (sinInscribir) {
       mostrarMensaje("El partido se publicó, pero no pudimos inscribirte. Hazlo desde el detalle.", "error");
-    } else mostrarMensaje("Partido publicado.");
+    } else mostrarMensaje(`Partido publicado.${avisamosA(avisados)}`);
+    if (sinAvisar) mostrarMensaje("No pudimos invitar a los jugadores anteriores. Compárteles el link.", "error");
     onCreado();
     ir("/partidos", { reemplazar: true });
     return null;
@@ -57,6 +60,7 @@ export function PaginaCrearPartido({ usuario, perfil, lugar, onCreado, navegacio
   return (
     <CrearPartido
       lugarInicial={lugar}
+      repetir={repetir}
       ciudadInicial={perfil?.city}
       onVolver={atras}
       onPublicar={publicar}

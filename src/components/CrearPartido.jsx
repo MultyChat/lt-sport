@@ -4,7 +4,7 @@ import CampoUbicacion from "./CampoUbicacion";
 import SelectorFechaHora from "./SelectorFechaHora";
 import { IconoCalendario, IconoChevron, IconoMas, IconoPin } from "./iconos";
 import { ESTILO_DEPORTE, etiquetaDia, tipoDeporte } from "../lib/deportes";
-import { minutos, textoHora, yaEmpezo } from "../lib/horas";
+import { hoy, minutos, sumarDias, textoHora, yaEmpezo } from "../lib/horas";
 import { formatoCLP, miles } from "../lib/formato";
 import { puntoDe } from "../lib/geo";
 import { chileRegions } from "../data/chileCities";
@@ -126,9 +126,17 @@ const datosDe = (partido) => {
 };
 
 /* ---------------------------- Pantalla ---------------------------- */
-// Con "partido" edita ese partido; sin él, crea uno nuevo.
+// Mismo día de la semana y hora que un partido anterior, en la próxima fecha que se pueda.
+const proximaFecha = ({ fecha, inicio }) => {
+  let nueva = sumarDias(fecha, 7);
+  while (nueva < hoy() || (inicio && yaEmpezo(nueva, inicio))) nueva = sumarDias(nueva, 7);
+  return nueva;
+};
+
+// Con "partido" edita ese partido; con "repetir" crea uno nuevo con sus datos.
 export default function CrearPartido({
   partido = null,
+  repetir = null,
   inscritos = 0, // al editar: no se puede bajar de los que ya entraron
   ciudadInicial,
   lugarInicial, // { nombre, ciudad, punto } al venir desde el mapa, o null
@@ -136,7 +144,13 @@ export default function CrearPartido({
   onPublicar,
   navegacion,
 }) {
-  const [iniciales] = useState(() => (partido ? datosDe(partido) : null));
+  const [iniciales] = useState(() => {
+    if (partido) return datosDe(partido);
+    if (!repetir) return null;
+    const datos = datosDe(repetir);
+    return { ...datos, fecha: proximaFecha(datos) };
+  });
+  const [invitar, setInvitar] = useState(true); // al repetir: avisar a quienes jugaron
   const [deporte, setDeporte] = useState(iniciales?.deporte ?? "");
   const [fecha, setFecha] = useState(iniciales?.fecha ?? "");
   const [inicio, setInicio] = useState(iniciales?.inicio ?? "");
@@ -221,6 +235,7 @@ export default function CrearPartido({
       description: descripcion.trim(),
       precio: precio === "" ? null : Number(precio),
       juego,
+      invitar: Boolean(repetir) && invitar,
       punto,
     });
     setEnviando(false);
@@ -246,10 +261,12 @@ export default function CrearPartido({
           <IconoChevron dir="left" className="w-6 h-6" />
         </button>
 
-        <h1 className="mt-1 text-center text-[28px] font-semibold">{partido ? "Editar partido" : "Crear partido"}</h1>
+        <h1 className="mt-1 text-center text-[28px] font-semibold">{partido ? "Editar partido" : repetir ? "Repetir partido" : "Crear partido"}</h1>
         <p className="mt-1 text-center text-sm text-zinc-400">
           {partido
             ? "Si cambias el día, la hora, el lugar o el precio, avisaremos a los inscritos."
+            : repetir
+            ? "Copiamos los datos del anterior. Revisa la fecha y publícalo."
             : "Organiza un encuentro deportivo con tu comunidad."}
         </p>
 
@@ -428,6 +445,18 @@ export default function CrearPartido({
               />
             </span>
           </button>
+          )}
+
+          {repetir && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] text-zinc-200">
+              <input
+                type="checkbox"
+                checked={invitar}
+                onChange={(e) => setInvitar(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[#e8b65a]"
+              />
+              Avisar a quienes estaban en el partido anterior
+            </label>
           )}
 
           {/* Precio de la cancha (campo nuevo) */}

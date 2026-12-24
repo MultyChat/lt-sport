@@ -43,16 +43,40 @@ export const misPartidos = async (usuarioId) => {
   return { organizo: creados.data, juego: inscrito.data.map((f) => f.matches).filter(Boolean) };
 };
 
-// { partido, participantes }; "partido" es null si no existe.
+// "partido" es null si no existe. Además de los participantes trae:
+//   espera: ids de quienes esperan un cupo, por orden de llegada
+//   control: { [id del inscrito]: { pagado_at, asistio } }, solo lo que la persona puede ver
+//   asistencia: { [id de la persona]: { partidos, asistidos } }
 export const verPartido = async (id) => {
-  const [partido, participantes] = await Promise.all([
+  const [partido, participantes, espera, control] = await Promise.all([
     supabase.from("matches").select("*").eq("id", id).maybeSingle(),
-    supabase.from("match_participants").select("*, profiles ( full_name, city, role )").eq("match_id", id),
+    supabase.from("match_participants").select("*, profiles ( full_name, city, role, niveles )").eq("match_id", id),
+    supabase.from("lista_espera").select("user_id").eq("match_id", id).order("id"),
+    supabase.from("control_inscritos").select("inscrito_id, pagado_at, asistio").eq("match_id", id),
   ]);
   // 22P02: la dirección no trae un id válido.
-  if (partido.error?.code === "22P02") return { partido: null, participantes: [] };
-  if (partido.error || participantes.error) throw new Error("No pudimos cargar el partido. Revisa tu conexión.");
-  return { partido: partido.data, participantes: participantes.data };
+  if (partido.error?.code === "22P02") return { partido: null };
+  if (partido.error || participantes.error || espera.error || control.error) {
+    throw new Error("No pudimos cargar el partido. Revisa tu conexión.");
+  }
+
+  // Es un dato extra: si falla, el partido se muestra igual.
+  const { data: asistencia } = await supabase.rpc("asistencia_de", {
+    p_personas: participantes.data.map((p) => p.user_id),
+  });
+  return {
+    partido: partido.data,
+    participantes: participantes.data,
+    espera: espera.data.map((f) => f.user_id),
+    control: Object.fromEntries(control.data.map((c) => [c.inscrito_id, c])),
+    asistencia: Object.fromEntries((asistencia ?? []).map((a) => [a.user_id, a])),
+  };
+};
+
+// { partidos, asistidos } de la propia persona, o null si nadie la ha marcado todavía.
+export const miAsistencia = async (usuarioId) => {
+  const { data } = await supabase.rpc("asistencia_de", { p_personas: [usuarioId] });
+  return data?.[0] ?? null;
 };
 
 // Id del partido de una invitación, o null si ya no está disponible.
@@ -72,9 +96,10 @@ const inscribir = (partidoId, usuarioId) =>
     .from("match_participants")
     .insert([{ match_id: partidoId, user_id: usuarioId, status: "joined", team: "Sin equipo" }]);
 
-// Devuelve { error } si no se publicó, o { sinInscribir: true } si solo falló la inscripción:
-// en ese caso el partido ya existe y no hay que publicarlo de nuevo.
-export const crearPartido = async (usuarioId, datos) => {
+// Devuelve { error } si no se publicó. Si se publicó, { sinInscribir, sinAvisar, avisados }:
+// lo que falle después no es un "error", para que nadie publique dos veces el mismo partido.
+// "repiteA" es el partido anterior a cuyos jugadores hay que invitar, si se pidió.
+export const crearPartido = async (usuarioId, datos, repiteA = null) => {
   const { data, error } = await supabase
     .from("matches")
     .insert([
@@ -98,9 +123,15 @@ export const crearPartido = async (usuarioId, datos) => {
     .single();
   if (error) return { error: "No pudimos publicar el partido. Inténtalo otra vez." };
 
-  if (!datos.juego) return {};
-  const { error: errorInscripcion } = await inscribir(data.id, usuarioId);
-  return errorInscripcion ? { sinInscribir: true } : {};
+  const [inscripcion, repeticion] = await Promise.all([
+    datos.juego ? inscribir(data.id, usuarioId) : {},
+    repiteA ? supabase.rpc("avisar_repeticion", { p_nuevo: data.id, p_anterior: repiteA }) : {},
+  ]);
+  return {
+    sinInscribir: Boolean(inscripcion.error),
+    sinAvisar: Boolean(repeticion.error),
+    avisados: repeticion.data ?? 0,
+  };
 };
 
 // Las dos de abajo devuelven { error } o { avisados }: a cuántas personas se avisó (migración 006).
@@ -143,6 +174,27 @@ export const salir = async (partidoId, usuarioId) => {
     .select("id");
   // Sin permiso, Supabase no da error: simplemente no borra ninguna fila.
   return error || data.length === 0 ? "No pudimos sacarte del partido. Inténtalo más tarde." : null;
+};
+
+// Lista de espera, pagos y asistencia: migración 007.
+export const entrarListaEspera = async (partidoId) => {
+  const { error } = await supabase.rpc("entrar_lista_espera", { p_partido: partidoId });
+  return error ? mensajeDe(error, "No pudimos anotarte en la lista. Inténtalo otra vez.") : null;
+};
+
+export const salirListaEspera = async (partidoId, usuarioId) => {
+  const { error } = await supabase.from("lista_espera").delete().eq("match_id", partidoId).eq("user_id", usuarioId);
+  return error ? "No pudimos sacarte de la lista. Inténtalo otra vez." : null;
+};
+
+export const marcarPago = async (inscritoId, pago) => {
+  const { error } = await supabase.rpc("marcar_pago", { p_inscrito: inscritoId, p_pago: pago });
+  return error ? mensajeDe(error, "No pudimos guardar el pago. Inténtalo otra vez.") : null;
+};
+
+export const marcarAsistencia = async (inscritoId, asistio) => {
+  const { error } = await supabase.rpc("marcar_asistencia", { p_inscrito: inscritoId, p_asistio: asistio });
+  return error ? mensajeDe(error, "No pudimos guardar la asistencia. Inténtalo otra vez.") : null;
 };
 
 // Migración 005.

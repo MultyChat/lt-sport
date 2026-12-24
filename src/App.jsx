@@ -4,16 +4,17 @@ import BarraInferior from "./components/BarraInferior";
 import ClaveNueva from "./components/ClaveNueva";
 import EstadoCarga from "./components/EstadoCarga";
 import Mensajes from "./components/Mensajes";
-import MiPerfil from "./components/MiPerfil";
 import PaginaAdministrador from "./paginas/Administrador";
 import { PaginaInicio, PaginaMapa } from "./paginas/Inicio";
 import PaginaPartido from "./paginas/Partido";
+import PaginaPerfil from "./paginas/Perfil";
 import { PaginaCrearPartido, PaginaExplorar, PaginaMisPartidos } from "./paginas/Partidos";
 import { PaginaBuscarCancha, PaginaMisReservas, PaginaRecinto, PaginaReserva } from "./paginas/Reservas";
 import { panelAdmin } from "./datos/recintos";
 import { useCarga } from "./lib/carga";
 import { yaEmpezo } from "./lib/horas";
-import { comparar, ir, useRuta, volver } from "./lib/ruta";
+import { useRecibirNotificaciones } from "./lib/notificaciones";
+import { comparar, ir, useRuta } from "./lib/ruta";
 import { avisoDeAcceso, useSesion } from "./lib/sesion";
 
 // Pantallas del administrador: al entrar a cualquiera se actualizan sus datos.
@@ -40,6 +41,7 @@ const SECCIONES = {
 function AppConSesion({ sesion }) {
   const { usuario, perfil } = sesion;
   const { ruta, datos, retrocede } = useRuta();
+  useRecibirNotificaciones();
   const [zonaElegida, setZonaElegida] = useState(null); // { ciudad, punto }
   const [pestanaPartidos, setPestanaPartidos] = useState("organizo");
 
@@ -64,6 +66,7 @@ function AppConSesion({ sesion }) {
 
   const acciones = {
     abrirPartido: ({ id }) => ir(`/partido/${id}`, { datos: { desde: seccion } }),
+    abrirReserva: (id) => ir(id ? `/reserva/${id}` : "/reservas"),
     crearPartido: (lugar = null) => ir("/partidos/nuevo", { datos: { lugar } }),
     verRecinto: ({ id }) => ir(`/recinto/${id}`),
   };
@@ -98,11 +101,12 @@ function AppConSesion({ sesion }) {
     {
       patron: "/partidos/nuevo",
       sinBarra: true,
-      ver: () => <PaginaCrearPartido {...comun} lugar={datos?.lugar} onCreado={() => setPestanaPartidos("organizo")} />,
+      ver: () => <PaginaCrearPartido {...comun} lugar={datos?.lugar} repetir={datos?.repetir} onCreado={() => setPestanaPartidos("organizo")} />,
     },
     { patron: "/partido/:id", ver: ({ id }) => <PaginaPartido key={id} {...comun} id={id} vista="detalle" /> },
     { patron: "/partido/:id/equipos", sinBarra: true, ver: ({ id }) => <PaginaPartido key={id} {...comun} id={id} vista="equipos" /> },
     { patron: "/partido/:id/editar", sinBarra: true, ver: ({ id }) => <PaginaPartido key={id} {...comun} id={id} vista="editar" /> },
+    { patron: "/partido/:id/control", sinBarra: true, ver: ({ id }) => <PaginaPartido key={id} {...comun} id={id} vista="control" /> },
     { patron: "/reservas", ver: () => <PaginaMisReservas {...comun} /> },
     { patron: "/reserva/:id", ver: ({ id }) => <PaginaReserva key={id} id={id} /> },
     { patron: "/canchas", ver: () => <PaginaBuscarCancha {...comun} /> },
@@ -110,15 +114,7 @@ function AppConSesion({ sesion }) {
     { patron: "/recinto/:id/cancha/:canchaId", ver: (v) => <PaginaRecinto key={v.canchaId} {...comun} {...v} /> },
     perfil && {
       patron: "/perfil",
-      ver: () => (
-        <MiPerfil
-          perfil={perfil}
-          correo={usuario.email}
-          onGuardar={sesion.guardarPerfil}
-          onCerrarSesion={sesion.cerrar}
-          onVolver={() => volver("/")}
-        />
-      ),
+      ver: () => <PaginaPerfil {...comun} onGuardar={sesion.guardarPerfil} />,
     },
   ].filter(Boolean);
 

@@ -83,7 +83,7 @@ export default function PaginaAdministrador({ vista, panel, solicitudes, usuario
       perfil={perfil}
       panel={datos ?? null}
       solicitudes={solicitudes}
-      avisos={<AvisosPartidos usuarioId={usuario.id} onVerPartido={(id) => acciones.abrirPartido({ id })} />}
+      avisos={<AvisosPartidos usuarioId={usuario.id} onVerPartido={(id) => acciones.abrirPartido({ id })} onVerReserva={acciones.abrirReserva} />}
       onResponder={responder}
       onMiRecinto={irAMiRecinto}
       navegacion={navegacion}

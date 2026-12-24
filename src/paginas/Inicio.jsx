@@ -20,7 +20,7 @@ export function PaginaInicio({ usuario, zona, onZona, acciones, navegacion, onCe
       zona={zona}
       onZona={onZona}
       navegacion={navegacion}
-      avisos={<AvisosPartidos usuarioId={usuario.id} onVerPartido={(id) => acciones.abrirPartido({ id })} />}
+      avisos={<AvisosPartidos usuarioId={usuario.id} onVerPartido={(id) => acciones.abrirPartido({ id })} onVerReserva={acciones.abrirReserva} />}
       onVerMapa={() => ir("/mapa")}
       onCrearPartido={acciones.crearPartido}
       onAbrirPartido={acciones.abrirPartido}

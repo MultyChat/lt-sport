@@ -18,7 +18,7 @@ function Equipo({ lado, color }) {
 }
 
 // onRegistrar(golesA, golesB) devuelve un mensaje de error, o null si salió bien.
-export default function PartidoFinalizado({ partido, cantidad, soyOrganizador, onRegistrar, onVerDetalle, onVolver }) {
+export default function PartidoFinalizado({ partido, cantidad, soyOrganizador, onRegistrar, onControl, onRepetir, onVerDetalle, onVolver }) {
   const hayResultado = partido.score_local != null;
   const [editando, setEditando] = useState(false);
   const [puntos, setPuntos] = useState({ local: "0", visit: "0" }); // texto, para poder borrar y escribir
@@ -126,6 +126,13 @@ export default function PartidoFinalizado({ partido, cantidad, soyOrganizador, o
           ) : (
             !hayResultado && <p className="mt-4 text-center text-sm text-zinc-400">Quien organiza todavía no registra el resultado.</p>
           ))}
+
+        {!editando && soyOrganizador && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button onClick={onControl} className={`${claseSecundario} min-h-11`}>Pagos y asistencia</button>
+            <button onClick={onRepetir} className={`${claseSecundario} min-h-11`}>Repetir partido</button>
+          </div>
+        )}
       </main>
     </div>
   );

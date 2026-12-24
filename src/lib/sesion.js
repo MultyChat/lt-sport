@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { olvidarCargas } from "./carga";
 import { mostrarMensaje } from "./mensajes";
+import { desactivar as desactivarNotificaciones } from "./notificaciones";
 import { ir } from "./ruta";
 import { partidoDeInvitacion } from "../datos/partidos";
 import { aceptarInvitacion } from "../datos/reservas";
@@ -123,6 +124,7 @@ export const useSesion = () => {
   };
 
   const cerrar = async () => {
+    await desactivarNotificaciones(); // necesita la sesión todavía abierta
     await supabase.auth.signOut();
     setUsuario(null);
     setPerfil(null);
