@@ -1,5 +1,5 @@
 import { tipoDeporte } from "../lib/deportes";
-import { NOMBRE_EQUIPO, colorDe } from "../lib/equipos";
+import { NOMBRE_EQUIPO, colorDe, formacionesDe } from "../lib/equipos";
 import { iniciales, nombreCorto } from "../lib/formato";
 
 const FONDOS = { basquet: "#70411f", padel: "#1c4a86", voley: "#8a4a22", tenis: "#285f8a" };
@@ -38,14 +38,16 @@ function Lineas({ tipo }) {
   );
 }
 
-function Puesto({ jugador, color, camiseta, elegido, etiqueta, onTocar }) {
+// "lugar" trae left, top y width: al cambiar, el jugador se desliza hasta el puesto nuevo.
+function Puesto({ jugador, color, camiseta, elegido, etiqueta, lugar, onTocar }) {
   const nombre = jugador ? nombreCorto(jugador.profiles?.full_name) : "Libre";
   const Contenido = onTocar ? "button" : "div";
 
   return (
     <Contenido
       {...(onTocar && { type: "button", onClick: onTocar, "aria-pressed": elegido, "aria-label": `${nombre}, ${etiqueta}` })}
-      className="flex min-w-0 max-w-20 flex-1 flex-col items-center rounded-lg py-0.5 focus-visible:outline-2 focus-visible:outline-white"
+      style={lugar}
+      className="absolute flex max-w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center rounded-lg py-0.5 transition-[left,top] duration-700 ease-in-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-white"
     >
       {camiseta ? (
         <svg viewBox="0 0 24 24" className="h-10 w-10" aria-hidden="true">
@@ -69,36 +71,48 @@ function Puesto({ jugador, color, camiseta, elegido, etiqueta, onTocar }) {
   );
 }
 
-function Mitad({ lado, equipo, ajuste, arriba, camisetas, elegido, onTocar }) {
+const ALTO_TITULO = 40;
+const ALTO_FILA = 64;
+
+function Mitad({ lado, equipo, ajuste, arriba, solo, camisetas, elegido, onTocar }) {
   const color = colorDe(ajuste.color);
+  // El alto sirve para cualquiera de sus formaciones, así la cancha no salta al cambiar.
+  const masFilas = Math.max(...formacionesDe(equipo.length).map((f) => f.split("-").length));
+  const alto = Math.max(solo ? 360 : 200, ALTO_TITULO + masFilas * ALTO_FILA);
+
   // La formación se cuenta desde el arco: el de arriba parte arriba y el otro, abajo.
-  let puesto = 0;
-  const filas = ajuste.formacion.split("-").map((n) => Array.from({ length: Number(n) }, () => puesto++));
-  if (!arriba) filas.reverse();
+  const filas = ajuste.formacion.split("-").map(Number);
+  const lugares = filas.flatMap((cuantos, fila) => {
+    const desdeArriba = arriba ? fila : filas.length - 1 - fila;
+    const top = ALTO_TITULO + ((desdeArriba + 0.5) / filas.length) * (alto - ALTO_TITULO);
+    return Array.from({ length: cuantos }, (_, i) => ({
+      left: `${((i + 0.5) / cuantos) * 100}%`,
+      top,
+      width: `${100 / cuantos}%`,
+    }));
+  });
 
   return (
-    <div className="relative flex flex-1 flex-col items-center px-2 py-3">
-      <p className="rounded-lg px-3 py-0.5 text-sm font-semibold" style={{ background: color.fondo, color: color.texto }}>
+    <div className="relative mx-2" style={{ height: alto }}>
+      <p
+        className="absolute left-1/2 top-3 -translate-x-1/2 whitespace-nowrap rounded-lg px-3 py-0.5 text-sm font-semibold"
+        style={{ background: color.fondo, color: color.texto }}
+      >
         {NOMBRE_EQUIPO[lado]} ({equipo.filter(Boolean).length})
         <span className="sr-only">, color {color.nombre}</span>
       </p>
-      <div className="flex w-full flex-1 flex-col justify-around gap-2 pt-2">
-        {filas.map((fila) => (
-          <div key={fila[0]} className="flex justify-evenly">
-            {fila.map((i) => (
-              <Puesto
-                key={i}
-                jugador={equipo[i]}
-                color={color}
-                camiseta={camisetas}
-                elegido={elegido?.equipo === lado && elegido.puesto === i}
-                etiqueta={`${NOMBRE_EQUIPO[lado]}, puesto ${i + 1}`}
-                onTocar={onTocar && (() => onTocar({ equipo: lado, puesto: i }))}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
+      {lugares.map((lugar, i) => (
+        <Puesto
+          key={i}
+          lugar={lugar}
+          jugador={equipo[i]}
+          color={color}
+          camiseta={camisetas}
+          elegido={elegido?.equipo === lado && elegido.puesto === i}
+          etiqueta={`${NOMBRE_EQUIPO[lado]}, puesto ${i + 1}`}
+          onTocar={onTocar && (() => onTocar({ equipo: lado, puesto: i }))}
+        />
+      ))}
     </div>
   );
 }
@@ -109,7 +123,7 @@ export default function Cancha({ deporte, equipos, ajustes, solo, camisetas, ele
   const tipo = tipoDeporte(deporte);
   return (
     <div
-      className="relative flex min-h-[400px] flex-col overflow-hidden rounded-2xl"
+      className="relative overflow-hidden rounded-2xl"
       style={{ background: FONDOS[tipo] ?? "#1b6b32" }}
     >
       <Lineas tipo={tipo} />
@@ -120,6 +134,7 @@ export default function Cancha({ deporte, equipos, ajustes, solo, camisetas, ele
           equipo={equipos[lado]}
           ajuste={ajustes[lado]}
           arriba={!solo && lado === "local"}
+          solo={Boolean(solo)}
           camisetas={camisetas}
           elegido={elegido}
           onTocar={onTocar}

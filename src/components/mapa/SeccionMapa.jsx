@@ -25,7 +25,9 @@ export default function SeccionMapa({
   zona,
   partidos,
   recintos,
+  error, // si no se pudieron cargar los partidos o los recintos
   onVolver,
+  onInicio,
   onPerfil,
   onCrearPartido,
   onAbrirPartido,
@@ -176,9 +178,9 @@ export default function SeccionMapa({
               {ubicando ? "Buscando…" : "Mi ubicación"}
             </button>
           </div>
-          {aviso && (
+          {(aviso || error) && (
             <p role="alert" className="mt-3 rounded-xl bg-[#1a1815]/95 px-3 py-2 text-sm text-[#f6cf86]">
-              {aviso}
+              {aviso || error}
             </p>
           )}
 
@@ -230,7 +232,7 @@ export default function SeccionMapa({
           )}
         </div>
 
-        <BarraMapa onInicio={onVolver} onCrear={() => onCrearPartido()} onPerfil={onPerfil} />
+        <BarraMapa onInicio={onInicio} onCrear={() => onCrearPartido()} onPerfil={onPerfil} />
       </div>
     </div>
   );

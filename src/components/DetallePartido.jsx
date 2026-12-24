@@ -7,6 +7,7 @@ import { NOMBRE_EQUIPO, ajustesDe, porLado, repartir } from "../lib/equipos";
 import { etiquetaDia, horario } from "../lib/deportes";
 import { estadoPartido } from "../lib/horas";
 import { formatoCLP, iniciales, nombreCorto } from "../lib/formato";
+import { claseSecundario } from "../lib/estilos";
 import { enlaceComoLlegar, puntoDe } from "../lib/geo";
 
 const IconoNota = ({ className }) => (
@@ -56,6 +57,8 @@ export default function DetallePartido({
   onUnirme,
   onSalir,
   onGestionar,
+  onEditar,
+  onCancelar,
   onRegistrar,
 }) {
   const [uniendo, setUniendo] = useState(false);
@@ -70,6 +73,7 @@ export default function DetallePartido({
   const punto = puntoDe(partido);
   const estado = estadoPartido(partido);
   const abierto = estado === "proximo"; // después de empezar nadie entra ni sale
+  const cancelado = estado === "cancelado";
   const soyOrganizador = partido.creator_id === usuarioId;
   // App.jsx lee "?partido=" al abrir la app y muestra este partido.
   const enlace = `${window.location.origin}/?partido=${partido.invite_code}`;
@@ -79,6 +83,8 @@ export default function DetallePartido({
     [partido.location_text, partido.city].filter(Boolean).join(", "),
     enlace,
   ].join("\n");
+
+  const mensajeCancelado = `Se canceló el partido de ${partido.sport} (${fechaLarga(partido.match_date)}, ${horario(partido.start_time, partido.end_time)}).`;
 
   // Quien organiza va primero en la lista.
   const jugadores = [...participantes].sort(
@@ -102,7 +108,8 @@ export default function DetallePartido({
   };
 
   let textoBoton = "Unirme al partido";
-  if (estado === "finalizado") textoBoton = "Partido finalizado";
+  if (cancelado) textoBoton = "Partido cancelado";
+  else if (estado === "finalizado") textoBoton = "Partido finalizado";
   else if (estado === "en curso") textoBoton = "El partido ya comenzó";
   else if (cupos === 0) textoBoton = "Partido completo";
   else if (uniendo) textoBoton = "Uniéndote…";
@@ -139,6 +146,24 @@ export default function DetallePartido({
           </button>
           <h1 className="text-center text-xl font-medium">Detalle del partido</h1>
         </header>
+
+        {cancelado && (
+          <div role="status" className="mt-4 rounded-2xl border border-red-400/50 bg-red-500/10 p-4">
+            <p className="text-[15px] text-red-200">
+              {soyOrganizador ? "Cancelaste este partido." : "Quien organiza canceló este partido."}
+            </p>
+            {soyOrganizador && participantes.length > 0 && (
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(mensajeCancelado)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-4 py-2 text-[15px] text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+              >
+                Avisar también por WhatsApp
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Los equipos en la cancha */}
         <div className="mt-4">
@@ -203,7 +228,7 @@ export default function DetallePartido({
             <h3 id="dp-jugadores" className="text-lg font-medium">
               Jugadores ({participantes.length})
             </h3>
-            {soyOrganizador && estado !== "finalizado" && (
+            {soyOrganizador && (abierto || estado === "en curso") && (
               <button
                 onClick={onGestionar}
                 className="-my-2 min-h-11 rounded px-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
@@ -275,6 +300,22 @@ export default function DetallePartido({
             Compartir por WhatsApp
           </a>
         </section>
+        )}
+
+        {soyOrganizador && abierto && (
+          <section className="mt-8" aria-labelledby="dp-organizar">
+            <h3 id="dp-organizar" className="text-lg font-medium">Cambiar el partido</h3>
+            <p className="mt-1 text-sm text-zinc-400">Los inscritos verán un aviso al abrir la app.</p>
+            <button onClick={onEditar} className={`${claseSecundario} mt-3 mb-2 min-h-11 w-full`}>
+              Editar partido
+            </button>
+            <AccionConfirmada
+              texto="Cancelar partido"
+              pregunta="¿Cancelas el partido para todos? No se puede deshacer."
+              textoSi="Sí, cancelar"
+              onConfirmar={onCancelar}
+            />
+          </section>
         )}
       </main>
 
