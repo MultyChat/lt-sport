@@ -77,7 +77,7 @@ function FilaDesplegable({ id, icono: Icono, texto, vacio, accion, abierto, onTo
         className="w-full flex items-center gap-3 rounded-2xl border border-white/10 bg-[#1f1c17] px-4 py-3.5 text-left focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
       >
         <Icono className="w-5 h-5 shrink-0 text-zinc-300" />
-        <span className={`flex-1 truncate text-[15px] ${vacio ? "text-zinc-500" : "text-zinc-100"}`}>
+        <span className={`flex-1 truncate text-[15px] ${vacio ? "text-zinc-400" : "text-zinc-100"}`}>
           {texto}
         </span>
         {accion ? (
@@ -249,7 +249,7 @@ export default function CrearPartido({
                 value={deporte}
                 onChange={(e) => setDeporte(e.target.value)}
                 className={`w-full appearance-none rounded-2xl border border-white/10 bg-[#1f1c17] pl-12 pr-10 py-3.5 text-[15px] outline-none focus-visible:outline-2 focus-visible:outline-[#e8b65a] [color-scheme:dark] ${
-                  deporte ? "text-zinc-100" : "text-zinc-500"
+                  deporte ? "text-zinc-100" : "text-zinc-400"
                 }`}
               >
                 <option value="">Elige un deporte</option>
@@ -337,7 +337,7 @@ export default function CrearPartido({
                   value={lugar}
                   onChange={(e) => escribirLugar(e.target.value)}
                   placeholder="Ej: Parque Central"
-                  className={`${claseCampo} mt-1 placeholder:text-zinc-600`}
+                  className={`${claseCampo} mt-1 placeholder:text-zinc-400`}
                 />
               </label>
               <CampoUbicacion ciudad={ciudad} punto={punto} onCambiar={marcarPunto} />
@@ -418,9 +418,9 @@ export default function CrearPartido({
                 placeholder="0"
                 value={miles(precio)}
                 onChange={(e) => setPrecio(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                className="flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-600"
+                className="flex-1 bg-transparent text-[15px] text-white outline-none placeholder:text-zinc-400"
               />
-              <span className="text-sm text-zinc-500">CLP</span>
+              <span className="text-sm text-zinc-400">CLP</span>
             </div>
             {precio !== "" && (
               <p className="mt-2 text-sm text-zinc-400">
@@ -434,7 +434,7 @@ export default function CrearPartido({
           {/* Descripción (opcional, venía de la pantalla original) */}
           <div>
             <label htmlFor="cp-descripcion" className="block text-[15px] text-zinc-200 mb-2">
-              Descripción <span className="text-zinc-500 text-sm">(opcional)</span>
+              Descripción <span className="text-zinc-400 text-sm">(opcional)</span>
             </label>
             <textarea
               id="cp-descripcion"
@@ -442,7 +442,7 @@ export default function CrearPartido({
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
               placeholder="Ej: Traer polera oscura"
-              className="w-full resize-none rounded-2xl border border-white/10 bg-[#1f1c17] px-4 py-3 text-[15px] text-white outline-none placeholder:text-zinc-600 focus:border-[#e8b65a]/60"
+              className="w-full resize-none rounded-2xl border border-white/10 bg-[#1f1c17] px-4 py-3 text-[15px] text-white outline-none placeholder:text-zinc-400 focus:border-[#e8b65a]/60"
             />
           </div>
         </section>
@@ -460,13 +460,13 @@ export default function CrearPartido({
           className={`mt-6 w-full py-4 rounded-2xl text-lg font-semibold transition-all duration-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b65a] ${
             listo
               ? "bg-gradient-to-b from-[#f6cf86] to-[#d99a3e] text-black shadow-[0_0_30px_-6px_rgba(232,182,90,0.7)]"
-              : "bg-[#2a2620] text-zinc-500"
+              : "bg-[#2a2620] text-zinc-400"
           }`}
         >
           {enviando ? "Publicando…" : "Publicar partido"}
         </button>
         {!listo && (
-          <p className="mt-2 text-center text-xs text-zinc-500">
+          <p className="mt-2 text-center text-xs text-zinc-400">
             Completa deporte, fecha, lugar y precio para publicar.
           </p>
         )}

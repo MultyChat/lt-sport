@@ -68,7 +68,7 @@ export default function MiRecinto({ recinto, ciudadInicial, onGuardar, onUbicar,
           <div>
             <p className="mb-1">Ubicación en el mapa</p>
             <CampoUbicacion ciudad={recinto?.city || datos.city} punto={punto} onCambiar={setPunto} />
-            <p className="mt-2 text-zinc-500">Con el punto marcado, los jugadores ven tu recinto en el mapa y saben cómo llegar.</p>
+            <p className="mt-2 text-zinc-400">Con el punto marcado, los jugadores ven tu recinto en el mapa y saben cómo llegar.</p>
           </div>
 
           {mensaje && (

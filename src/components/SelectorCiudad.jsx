@@ -76,7 +76,7 @@ export default function SelectorCiudad({ ciudades, ciudad, ubicado, onCambiar, o
             </button>
             {error && <p role="alert" className="px-3 pb-2 text-xs text-red-300">{error}</p>}
           </li>
-          <li className="px-3 pt-1.5 pb-2 text-xs text-zinc-500">
+          <li className="px-3 pt-1.5 pb-2 text-xs text-zinc-400">
             Tus ciudades
           </li>
           {ciudades.map((c) => {

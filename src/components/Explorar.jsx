@@ -41,7 +41,7 @@ export default function Explorar({ partidos, usuarioId, onVolver, onAbrir, onCre
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por lugar o deporte..."
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-400 outline-none"
           />
         </label>
 

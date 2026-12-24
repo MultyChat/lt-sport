@@ -114,7 +114,7 @@ export default function MisCanchas({ recinto, canchas, cargando, onGuardar, onVo
 
         {!recinto ? (
           cargando ? (
-            <p className="mt-16 text-center text-zinc-500">Cargando canchas…</p>
+            <p className="mt-16 text-center text-zinc-400">Cargando canchas…</p>
           ) : (
             <SinResultados texto="Primero registra tu recinto." boton="Registrar recinto" onClick={onMiRecinto} />
           )

@@ -41,7 +41,7 @@ export default function CampoUbicacion({ ciudad, punto, onCambiar }) {
       {abierto && (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-50 bg-[#0d0c0a] text-zinc-500 flex items-center justify-center">
+            <div className="fixed inset-0 z-50 bg-[#0d0c0a] text-zinc-400 flex items-center justify-center">
               Cargando mapa…
             </div>
           }

@@ -31,7 +31,7 @@ export default function Agenda({ canchas, reservas, cargando, diasAtras, onVolve
 
         {!cancha ? (
           cargando ? (
-            <p className="mt-16 text-center text-zinc-500">Cargando agenda…</p>
+            <p className="mt-16 text-center text-zinc-400">Cargando agenda…</p>
           ) : (
             <SinResultados texto="Agrega una cancha para ver su agenda." boton="Agregar cancha" onClick={onAgregarCancha} />
           )
@@ -64,7 +64,7 @@ export default function Agenda({ canchas, reservas, cargando, diasAtras, onVolve
               <button
                 onClick={() => setDia(hoy())}
                 disabled={dia === hoy()}
-                className="rounded px-3 py-1 text-[15px] text-[#e8b65a] disabled:text-zinc-500 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+                className="min-h-11 rounded px-3 py-1 text-[15px] text-[#e8b65a] disabled:text-zinc-500 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
               >
                 Ir a hoy
               </button>
@@ -80,7 +80,7 @@ export default function Agenda({ canchas, reservas, cargando, diasAtras, onVolve
                 const r = reservaEn(deCancha, dia, h);
                 return (
                   <li key={h} className="flex min-h-12 items-center gap-4 px-4 py-2 text-[15px]">
-                    <span className={`tabular-nums ${r ? "font-medium text-[#f6cf86]" : "text-zinc-500"}`}>{h}</span>
+                    <span className={`tabular-nums ${r ? "font-medium text-[#f6cf86]" : "text-zinc-400"}`}>{h}</span>
                     {r ? (
                       <>
                         <span className="min-w-0 flex-1 truncate">{r.profiles?.full_name || "Jugador"}</span>
@@ -93,14 +93,14 @@ export default function Agenda({ canchas, reservas, cargando, diasAtras, onVolve
                           <a
                             href={`tel:${r.profiles.phone}`}
                             aria-label={`Llamar a ${r.profiles.full_name || "jugador"}`}
-                            className="shrink-0 text-sm text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+                            className="-my-2 flex min-h-11 shrink-0 items-center px-1 text-sm text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
                           >
                             Llamar
                           </a>
                         )}
                       </>
                     ) : (
-                      <span className="text-zinc-500">Libre</span>
+                      <span className="text-zinc-400">Libre</span>
                     )}
                   </li>
                 );

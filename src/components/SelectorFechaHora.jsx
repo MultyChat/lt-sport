@@ -57,7 +57,7 @@ export default function SelectorFechaHora({ fecha, inicio, duracion, onFecha, on
           <button
             type="button"
             onClick={() => setOtraFecha(true)}
-            className="mt-2 text-sm text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+            className="min-h-11 text-sm text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
           >
             Elegir otra fecha
           </button>

@@ -147,7 +147,7 @@ export default function SeccionMapa({
                 setSeleccionadoId(null);
               }}
               placeholder="Buscar en el mapa..."
-              className="flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-500 outline-none"
+              className="flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-400 outline-none"
             />
           </label>
 
@@ -253,7 +253,7 @@ function TarjetaLugar({ lugar, conDistancia, onCerrar, onAbrirPartido, onCrear, 
           {conDistancia && (
             <p className="text-right text-sm text-[#e8b65a]">
               {textoDistancia(lugar.metros)}
-              <span className="block text-xs text-zinc-500">en línea recta</span>
+              <span className="block text-xs text-zinc-400">en línea recta</span>
             </p>
           )}
           <button

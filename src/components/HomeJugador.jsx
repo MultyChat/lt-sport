@@ -1,9 +1,8 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import SelectorCiudad from "./SelectorCiudad";
-import Notificaciones from "./Notificaciones";
 import BarraInferior from "./BarraInferior";
 import { FiltroDeportes } from "./piezas";
-import { IconoCampana, IconoChevron, IconoMas, IconoPin } from "./iconos";
+import { IconoChevron, IconoMas, IconoPin } from "./iconos";
 import {
   ESTILO_DEPORTE,
   cumpleFiltro,
@@ -21,7 +20,7 @@ const CIUDADES = ["Temuco", "Quellón", "Valdivia"];
 
 /* ----------------------- Piezas compartidas ----------------------- */
 
-function Encabezado({ zona, onCambiarCiudad, onUbicarme, onNotificaciones }) {
+function Encabezado({ zona, onCambiarCiudad, onUbicarme }) {
   return (
     <header className="flex items-center justify-between">
       <SelectorCiudad
@@ -31,14 +30,6 @@ function Encabezado({ zona, onCambiarCiudad, onUbicarme, onNotificaciones }) {
         onCambiar={onCambiarCiudad}
         onUbicarme={onUbicarme}
       />
-      <button
-        onClick={onNotificaciones}
-        aria-label="Notificaciones (2 nuevas)"
-        className="relative p-2 -mr-2 rounded-full text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
-      >
-        <IconoCampana className="w-6 h-6" />
-        <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#e8b65a] ring-2 ring-[#0b0a08]" />
-      </button>
     </header>
   );
 }
@@ -84,7 +75,7 @@ function TarjetaPartido({ partido, metros, onAbrir }) {
           <IconoPin className="w-3.5 h-3.5 shrink-0 text-[#e8b65a]" />
           <span className="truncate">{partido.location_text || partido.city}</span>
         </p>
-        <p className="mt-1 text-[12px] text-zinc-500">
+        <p className="mt-1 text-[12px] text-zinc-400">
           {jugadores}/{partido.max_players} jugadores
           {metros != null && ` · a ${textoDistancia(metros)}`}
         </p>
@@ -107,7 +98,7 @@ export default function HomeJugador({
   onVerRecinto,
   onCerrarSesion,
 }) {
-  // Qué se muestra dentro del Home: "inicio", "notificaciones" o "mapa".
+  // Qué se muestra dentro del Home: "inicio" o "mapa".
   const [vista, setVista] = useState("inicio");
   const [filtro, setFiltro] = useState("todos");
 
@@ -165,20 +156,11 @@ export default function HomeJugador({
     />
   );
 
-  if (vista === "notificaciones") {
-    return (
-      <>
-        <Notificaciones onVolver={() => setVista("inicio")} />
-        {barra}
-      </>
-    );
-  }
-
   if (vista === "mapa") {
     return (
       <Suspense
         fallback={
-          <div className="fixed inset-0 bg-[#0d0c0a] text-zinc-500 font-display flex items-center justify-center">
+          <div className="fixed inset-0 bg-[#0d0c0a] text-zinc-400 font-display flex items-center justify-center">
             Cargando mapa…
           </div>
         }
@@ -202,7 +184,6 @@ export default function HomeJugador({
       zona={zona}
       onCambiarCiudad={(ciudad) => onZona({ ciudad, punto: null })}
       onUbicarme={ubicarme}
-      onNotificaciones={() => setVista("notificaciones")}
     />
   );
 
@@ -238,7 +219,7 @@ export default function HomeJugador({
             </h2>
             <button
               onClick={() => setVista("mapa")}
-              className="flex items-center gap-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a] rounded"
+              className="-my-2 min-h-11 flex items-center gap-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a] rounded"
             >
               Ver mapa
               <IconoChevron dir="right" className="w-4 h-4" />
@@ -247,13 +228,13 @@ export default function HomeJugador({
 
           <div className="mt-4 -mx-6 px-6 flex gap-3 overflow-x-auto snap-x sin-scroll pb-2">
             {cargando && (
-              <p className="text-zinc-500 text-sm py-10">Buscando partidos…</p>
+              <p className="text-zinc-400 text-sm py-10">Buscando partidos…</p>
             )}
 
             {!cargando && visibles.length === 0 && (
               <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 text-center">
                 <p className="text-zinc-300">No hay partidos de otros jugadores por ahora.</p>
-                <p className="text-zinc-500 text-sm mt-1">Los que tú creas están en Mis partidos.</p>
+                <p className="text-zinc-400 text-sm mt-1">Los que tú creas están en Mis partidos.</p>
               </div>
             )}
 
@@ -282,7 +263,7 @@ export default function HomeJugador({
 
         <button
           onClick={onCerrarSesion}
-          className="mt-6 w-full text-sm text-zinc-500 hover:text-zinc-300"
+          className="mt-4 min-h-11 w-full text-sm text-zinc-400 hover:text-zinc-300"
         >
           Cerrar sesión
         </button>

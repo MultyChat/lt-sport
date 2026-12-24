@@ -42,7 +42,7 @@ export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, o
         <p className="text-[15px] text-zinc-400">Hola, {perfil.full_name?.split(" ")[0] || "administrador"}</p>
         <h1 className="mt-1 text-[28px] font-semibold leading-tight break-words">{recinto?.name || "Tu recinto"}</h1>
 
-        {!panel && <p className="mt-10 text-center text-zinc-500">Cargando tu recinto…</p>}
+        {!panel && <p className="mt-10 text-center text-zinc-400">Cargando tu recinto…</p>}
 
         {pendiente && (
           <section className="mt-6 rounded-3xl border border-[#e8b65a]/40 bg-[#1f1a10] p-5">
@@ -58,7 +58,7 @@ export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, o
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-medium">Por responder{solicitudes.length > 0 && ` (${solicitudes.length})`}</h2>
                 {solicitudes.length > EN_INICIO && (
-                  <button onClick={navegacion.onSolicitudes} className="text-[15px] text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]">
+                  <button onClick={navegacion.onSolicitudes} className="-my-2 min-h-11 px-1 text-[15px] text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]">
                     Ver todas
                   </button>
                 )}
@@ -79,7 +79,7 @@ export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, o
             <section className="mt-7">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-medium">Hoy{deHoy.length > 0 && ` (${deHoy.length})`}</h2>
-                <button onClick={navegacion.onAgenda} className="text-[15px] text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]">
+                <button onClick={navegacion.onAgenda} className="-my-2 min-h-11 px-1 text-[15px] text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]">
                   Ver agenda
                 </button>
               </div>
@@ -112,7 +112,7 @@ export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, o
           </section>
         )}
 
-        <button onClick={onCerrarSesion} className="mt-6 w-full text-sm text-zinc-500 hover:text-zinc-300">
+        <button onClick={onCerrarSesion} className="mt-4 min-h-11 w-full text-sm text-zinc-400 hover:text-zinc-300">
           Cerrar sesión
         </button>
       </main>

@@ -119,7 +119,7 @@ export default function SelectorPunto({ centro, punto, onElegir, onCerrar }) {
             onChange={(e) => escribir(e.target.value)}
             aria-label="Coordenadas"
             placeholder="O pega las coordenadas de Google Maps"
-            className="w-full rounded-xl border border-white/10 bg-[#1a1815] px-3 py-2.5 text-[15px] text-white placeholder:text-zinc-500 outline-none focus:border-[#e8b65a]/60"
+            className="w-full rounded-xl border border-white/10 bg-[#1a1815] px-3 py-2.5 text-[15px] text-white placeholder:text-zinc-400 outline-none focus:border-[#e8b65a]/60"
           />
           {aviso && <p role="alert" className="text-sm text-[#f6cf86]">{aviso}</p>}
           <button

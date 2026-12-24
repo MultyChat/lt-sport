@@ -1,6 +1,6 @@
 // Clases que se repiten en los formularios y botones de toda la app.
 export const claseCampo =
-  "mt-1 w-full rounded-xl border border-white/10 bg-[#15130f] px-3 py-2.5 text-[15px] text-white placeholder:text-zinc-500 outline-none focus:border-[#e8b65a]/60 [color-scheme:dark]";
+  "mt-1 w-full rounded-xl border border-white/10 bg-[#15130f] px-3 py-2.5 text-[15px] text-white placeholder:text-zinc-400 outline-none focus:border-[#e8b65a]/60 [color-scheme:dark]";
 
 export const clasePrincipal =
   "w-full rounded-2xl bg-gradient-to-b from-[#f6cf86] to-[#d99a3e] py-3.5 text-base font-semibold text-black disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e8b65a]";
