@@ -8,17 +8,25 @@ const MODOS = [
   { id: "crear", titulo: "Crear cuenta" },
 ];
 
-// onEntrar y onCrear devuelven un mensaje de error, o null si salió bien.
-export default function Acceso({ onEntrar, onCrear }) {
-  const [modo, setModo] = useState("entrar");
+// onEntrar, onCrear y onRecuperar devuelven un mensaje de error, o null si salió bien.
+// "aviso" es un texto para quien llega desde un enlace (una invitación o un correo).
+export default function Acceso({ onEntrar, onCrear, onRecuperar, aviso }) {
+  const [modo, setModo] = useState("entrar"); // "entrar" | "crear" | "recuperar"
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
   const [verClave, setVerClave] = useState(false);
   const [datos, setDatos] = useState({ full_name: "", phone: "", city: "", role: "player" });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+  const [enviado, setEnviado] = useState(false); // ya se pidió el correo de recuperación
 
   const creando = modo === "crear";
+  const recuperando = modo === "recuperar";
+  const cambiarModo = (m) => {
+    setModo(m);
+    setError("");
+    setEnviado(false);
+  };
   const cambiar = (campo, valor) => setDatos((d) => ({ ...d, [campo]: valor }));
 
   const enviar = async (e) => {
@@ -29,6 +37,13 @@ export default function Acceso({ onEntrar, onCrear }) {
     }
     setEnviando(true);
     setError("");
+    if (recuperando) {
+      const fallo = await onRecuperar(correo.trim());
+      setEnviando(false);
+      if (fallo) setError(fallo);
+      else setEnviado(true);
+      return;
+    }
     const acceso = { email: correo.trim(), password: clave };
     const mensaje = creando
       ? await onCrear(acceso, { ...datos, full_name: datos.full_name.trim(), phone: datos.phone.trim() })
@@ -51,18 +66,28 @@ export default function Acceso({ onEntrar, onCrear }) {
           Organiza partidos, conecta jugadores y vive el deporte local.
         </p>
 
+        {aviso && (
+          <p role="status" className="mt-6 rounded-2xl border border-[#e8b65a]/40 bg-[#1f1a10] px-4 py-3 text-center text-[15px] text-[#f6cf86]">
+            {aviso}
+          </p>
+        )}
+
         <div className="mt-8 rounded-3xl border border-white/10 bg-[#17150f]/90 p-5">
+          {recuperando ? (
+            <>
+              <h2 className="text-xl font-medium">Recuperar contraseña</h2>
+              <p className="mt-1 text-sm text-zinc-400">Te enviaremos un enlace para crear una nueva.</p>
+            </>
+          ) : (
           <div className="-mt-5">
             <Pestanas
               etiqueta="Entrar o crear una cuenta"
               opciones={MODOS}
               activa={modo}
-              onCambiar={(m) => {
-                setModo(m);
-                setError("");
-              }}
+              onCambiar={cambiarModo}
             />
           </div>
+          )}
 
           <form onSubmit={enviar} className="mt-5 space-y-4 text-sm text-zinc-400">
             <label className="block">
@@ -77,13 +102,14 @@ export default function Acceso({ onEntrar, onCrear }) {
               />
             </label>
 
+            {!recuperando && (
             <div>
               <div className="flex items-center justify-between">
                 <label htmlFor="acceso-clave">Contraseña</label>
                 <button
                   type="button"
                   onClick={() => setVerClave((v) => !v)}
-                  className="text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+                  className="-my-2 min-h-11 px-2 -mr-2 text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
                 >
                   {verClave ? "Ocultar" : "Mostrar"}
                 </button>
@@ -98,8 +124,9 @@ export default function Acceso({ onEntrar, onCrear }) {
                 onChange={(e) => setClave(e.target.value)}
                 className={claseCampo}
               />
-              {creando && <p className="mt-1 text-zinc-500">Mínimo 6 caracteres.</p>}
+              {creando && <p className="mt-1 text-zinc-400">Mínimo 6 caracteres.</p>}
             </div>
+            )}
 
             {creando && (
               <>
@@ -131,15 +158,29 @@ export default function Acceso({ onEntrar, onCrear }) {
               </>
             )}
 
+            {enviado && (
+              <p role="status" className="text-emerald-300">
+                Si hay una cuenta con ese correo, te llegará un enlace. Revisa también el spam.
+              </p>
+            )}
             {error && <p role="alert" className="text-red-300">{error}</p>}
 
             <button type="submit" disabled={enviando} className={clasePrincipal}>
-              {enviando ? "Un momento…" : creando ? "Crear cuenta" : "Entrar"}
+              {enviando ? "Un momento…" : creando ? "Crear cuenta" : recuperando ? "Enviar enlace" : "Entrar"}
             </button>
+            {!creando && (
+              <button
+                type="button"
+                onClick={() => cambiarModo(recuperando ? "entrar" : "recuperar")}
+                className="min-h-11 w-full text-[#e8b65a] rounded focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+              >
+                {recuperando ? "Volver a iniciar sesión" : "Olvidé mi contraseña"}
+              </button>
+            )}
           </form>
         </div>
 
-        <p className="mt-6 text-center text-xs text-zinc-500">LT Sport · Deportes locales en equipo</p>
+        <p className="mt-6 text-center text-xs text-zinc-400">LT Sport · Deportes locales en equipo</p>
       </main>
     </div>
   );

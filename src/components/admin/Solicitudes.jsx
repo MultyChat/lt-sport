@@ -15,7 +15,7 @@ export default function Solicitudes({ solicitudes, cargando, onResponder, onVolv
             ))}
           </ul>
         ) : cargando ? (
-          <p className="mt-16 text-center text-zinc-500">Cargando solicitudes…</p>
+          <p className="mt-16 text-center text-zinc-400">Cargando solicitudes…</p>
         ) : (
           <SinResultados texto="Estás al día, no hay solicitudes por responder." boton="Ver agenda" onClick={onAgenda} />
         )}

@@ -41,6 +41,18 @@ export const yaEmpezo = (fecha, hora) => {
   return fecha < dia || (fecha === dia && minutos(hora) <= ahora.getHours() * 60 + ahora.getMinutes());
 };
 
+// Estado de un partido según su fecha y sus horas: "proximo" | "en curso" | "finalizado".
+export const estadoPartido = ({ match_date, start_time, end_time }) => {
+  if (!match_date) return "proximo";
+  // Sin hora no se sabe si empezó: vale todo el día.
+  if (!start_time) return match_date < hoy() ? "finalizado" : "proximo";
+  if (!yaEmpezo(match_date, start_time)) return "proximo";
+  if (!end_time) return match_date < hoy() ? "finalizado" : "en curso";
+  // Si termina a medianoche o después, termina al día siguiente.
+  const cruza = minutos(end_time) <= minutos(start_time);
+  return yaEmpezo(cruza ? sumarDias(match_date, 1) : match_date, end_time) ? "finalizado" : "en curso";
+};
+
 // Bloques de una hora en que se arriendan las canchas: de 8:00 a 24:00.
 export const HORAS_CANCHA = Array.from({ length: 16 }, (_, i) => `${String(i + 8).padStart(2, "0")}:00`);
 

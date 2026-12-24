@@ -16,3 +16,10 @@ export const miles = (monto) =>
 // "Matías Rojas" -> "MR"
 export const iniciales = (nombre) =>
   (nombre || "J").trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("");
+
+// "Matías Rojas" -> "Matías R."
+export const nombreCorto = (nombre) => {
+  const partes = (nombre || "").trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "Jugador";
+  return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[1][0].toUpperCase()}.`;
+};

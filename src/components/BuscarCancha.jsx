@@ -100,7 +100,7 @@ export default function BuscarCancha({ recintos, zona, onVolver, onVerCanchas, o
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por nombre o dirección..."
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-white placeholder:text-zinc-400 outline-none"
           />
         </label>
 

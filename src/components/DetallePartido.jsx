@@ -1,8 +1,12 @@
 import { useState } from "react";
 import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj, IconoRuta } from "./iconos";
+import Cancha from "./Cancha";
+import PartidoFinalizado from "./PartidoFinalizado";
 import { AccionConfirmada } from "./piezas";
-import { ESTILO_DEPORTE, etiquetaDia, horario, tipoDeporte, yaPaso } from "../lib/deportes";
-import { formatoCLP, iniciales } from "../lib/formato";
+import { NOMBRE_EQUIPO, ajustesDe, porLado, repartir } from "../lib/equipos";
+import { etiquetaDia, horario } from "../lib/deportes";
+import { estadoPartido } from "../lib/horas";
+import { formatoCLP, iniciales, nombreCorto } from "../lib/formato";
 import { enlaceComoLlegar, puntoDe } from "../lib/geo";
 
 const IconoNota = ({ className }) => (
@@ -34,14 +38,6 @@ const fechaLarga = (fecha) => {
   return `${nombre}, ${dia.toLocaleDateString("es-CL", { day: "numeric", month: "long" })}`;
 };
 
-// "Matías Rojas" -> "Matías R."
-const nombreCorto = (nombre) => {
-  const partes = (nombre || "").trim().split(/\s+/).filter(Boolean);
-  if (partes.length === 0) return "Jugador";
-  return partes.length === 1 ? partes[0] : `${partes[0]} ${partes[1][0].toUpperCase()}.`;
-};
-
-const EQUIPOS = { local: "Equipo local", visit: "Equipo visita" };
 
 function Fila({ icono: Icono, children }) {
   return (
@@ -59,18 +55,30 @@ export default function DetallePartido({
   onVolver,
   onUnirme,
   onSalir,
-  onAsignarEquipos,
+  onGestionar,
+  onRegistrar,
 }) {
   const [uniendo, setUniendo] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [verDetalle, setVerDetalle] = useState(false); // al terminar, primero va el resumen
 
-  const estilo = ESTILO_DEPORTE[tipoDeporte(partido.sport)];
+  const equipos = repartir(participantes, porLado(partido));
+  const ajustes = ajustesDe(partido);
+  const equipoDe = (p) => ["local", "visit"].find((lado) => equipos[lado].includes(p));
   const cupos = Math.max(0, partido.max_players - participantes.length);
   const yaEstoy = participantes.some((p) => p.user_id === usuarioId);
   const punto = puntoDe(partido);
-  const finalizado = yaPaso(partido.match_date);
+  const estado = estadoPartido(partido);
+  const abierto = estado === "proximo"; // después de empezar nadie entra ni sale
   const soyOrganizador = partido.creator_id === usuarioId;
-  const enlace = `https://ltsport.cl/match/${partido.invite_code}`;
+  // App.jsx lee "?partido=" al abrir la app y muestra este partido.
+  const enlace = `${window.location.origin}/?partido=${partido.invite_code}`;
+  const mensaje = [
+    `¡Juguemos ${partido.sport}!`,
+    `${fechaLarga(partido.match_date)}, ${horario(partido.start_time, partido.end_time)}`,
+    [partido.location_text, partido.city].filter(Boolean).join(", "),
+    enlace,
+  ].join("\n");
 
   // Quien organiza va primero en la lista.
   const jugadores = [...participantes].sort(
@@ -94,11 +102,28 @@ export default function DetallePartido({
   };
 
   let textoBoton = "Unirme al partido";
-  if (finalizado) textoBoton = "Partido finalizado";
+  if (estado === "finalizado") textoBoton = "Partido finalizado";
+  else if (estado === "en curso") textoBoton = "El partido ya comenzó";
   else if (cupos === 0) textoBoton = "Partido completo";
   else if (uniendo) textoBoton = "Uniéndote…";
   else if (soyOrganizador) textoBoton = "Voy a jugar también";
-  const puedeUnirse = !finalizado && !yaEstoy && cupos > 0 && !uniendo;
+  const puedeUnirse = abierto && !yaEstoy && cupos > 0 && !uniendo;
+
+  if (estado === "finalizado" && !verDetalle) {
+    return (
+      <PartidoFinalizado
+        partido={partido}
+        cantidad={participantes.length}
+        soyOrganizador={soyOrganizador}
+        onRegistrar={onRegistrar}
+        onVerDetalle={() => {
+          setVerDetalle(true);
+          window.scrollTo(0, 0);
+        }}
+        onVolver={onVolver}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0b0a08] text-white font-display">
@@ -106,7 +131,7 @@ export default function DetallePartido({
       <main className="max-w-md mx-auto px-5 pt-6 pb-28">
         <header className="grid grid-cols-[40px_1fr_40px] items-center">
           <button
-            onClick={onVolver}
+            onClick={estado === "finalizado" ? () => setVerDetalle(false) : onVolver}
             aria-label="Volver"
             className="-ml-2 p-2 rounded-full text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
           >
@@ -115,15 +140,9 @@ export default function DetallePartido({
           <h1 className="text-center text-xl font-medium">Detalle del partido</h1>
         </header>
 
-        {/* Foto del deporte */}
-        <div className="mt-4 h-44 rounded-2xl overflow-hidden">
-          {estilo.foto ? (
-            <img src={estilo.foto} alt="" className="w-full h-full object-cover scale-110" />
-          ) : (
-            <div className={`w-full h-full bg-gradient-to-br ${estilo.fondo} flex items-center justify-center text-7xl`}>
-              <span aria-hidden="true">{estilo.emoji}</span>
-            </div>
-          )}
+        {/* Los equipos en la cancha */}
+        <div className="mt-4">
+          <Cancha deporte={partido.sport} equipos={equipos} ajustes={ajustes} />
         </div>
 
         <h2 className="mt-5 text-2xl font-semibold break-words">{mayuscula(partido.sport)}</h2>
@@ -157,7 +176,7 @@ export default function DetallePartido({
           <Fila icono={IconoReloj}>{horario(partido.start_time, partido.end_time)}</Fila>
           <Fila icono={IconoGrupo}>
             {participantes.length} / {partido.max_players} jugadores
-            <span className="text-zinc-500">
+            <span className="text-zinc-400">
               {cupos === 0 ? " · completo" : ` · ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`}`}
             </span>
           </Fila>
@@ -168,7 +187,7 @@ export default function DetallePartido({
               ) : (
                 <>
                   {formatoCLP(partido.court_price)} la cancha
-                  <span className="text-zinc-500">
+                  <span className="text-zinc-400">
                     {" "}· ≈ {formatoCLP(Math.ceil(partido.court_price / partido.max_players))} por jugador
                   </span>
                 </>
@@ -184,12 +203,12 @@ export default function DetallePartido({
             <h3 id="dp-jugadores" className="text-lg font-medium">
               Jugadores ({participantes.length})
             </h3>
-            {participantes.length > 1 && (
+            {soyOrganizador && estado !== "finalizado" && (
               <button
-                onClick={onAsignarEquipos}
-                className="rounded text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+                onClick={onGestionar}
+                className="-my-2 min-h-11 rounded px-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
               >
-                Armar equipos
+                Gestión de equipos
               </button>
             )}
           </div>
@@ -215,10 +234,10 @@ export default function DetallePartido({
                     <div className="flex-1 min-w-0">
                       <p className="truncate text-[15px] text-zinc-100">
                         {nombreCorto(nombre)}
-                        {p.user_id === usuarioId && <span className="text-zinc-500"> (tú)</span>}
+                        {p.user_id === usuarioId && <span className="text-zinc-400"> (tú)</span>}
                       </p>
-                      {EQUIPOS[p.team] && (
-                        <p className="text-sm text-zinc-500">{EQUIPOS[p.team]}</p>
+                      {equipoDe(p) && (
+                        <p className="text-sm text-zinc-400">{NOMBRE_EQUIPO[equipoDe(p)]}</p>
                       )}
                     </div>
                     {p.user_id === partido.creator_id && (
@@ -233,7 +252,8 @@ export default function DetallePartido({
           )}
         </section>
 
-        {/* Invitación */}
+        {/* Invitación: solo sirve mientras se pueda entrar */}
+        {abierto && (
         <section className="mt-6" aria-labelledby="dp-invitar">
           <h3 id="dp-invitar" className="text-lg font-medium">Link de invitación</h3>
           <div className="mt-3 flex items-center gap-3 rounded-2xl border border-white/10 bg-[#1a1815] py-2 pl-4 pr-2">
@@ -241,18 +261,27 @@ export default function DetallePartido({
             <button
               onClick={copiar}
               aria-live="polite"
-              className="shrink-0 rounded-xl bg-[#e8b65a]/15 px-4 py-2 text-sm text-[#f6cf86] hover:bg-[#e8b65a]/25 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+              className="shrink-0 min-h-11 rounded-xl bg-[#e8b65a]/15 px-4 py-2 text-sm text-[#f6cf86] hover:bg-[#e8b65a]/25 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
             >
               {copiado ? "Copiado" : "Copiar"}
             </button>
           </div>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 flex min-h-11 items-center justify-center rounded-2xl border border-[#e8b65a]/50 px-4 py-3 text-[15px] text-[#f6cf86] hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+          >
+            Compartir por WhatsApp
+          </a>
         </section>
+        )}
       </main>
 
       {/* Botón fijo, justo encima de la barra de navegación */}
       <div className="fixed inset-x-0 bottom-[84px] z-10 bg-gradient-to-t from-[#0b0a08] via-[#0b0a08]/90 to-transparent pt-6 pb-4">
         <div className="max-w-md mx-auto px-5">
-          {yaEstoy && !finalizado ? (
+          {yaEstoy && abierto ? (
             <AccionConfirmada
               texto="Salir del partido"
               pregunta="¿Sales del partido? Tu cupo quedará libre."

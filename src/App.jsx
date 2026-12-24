@@ -3,12 +3,14 @@ import { supabase } from "./lib/supabaseClient";
 import HomeJugador from "./components/HomeJugador";
 import CrearPartido from "./components/CrearPartido";
 import DetallePartido from "./components/DetallePartido";
+import GestionEquipos from "./components/GestionEquipos";
 import MisReservas from "./components/MisReservas";
 import MisPartidos from "./components/MisPartidos";
 import Explorar from "./components/Explorar";
 import MiRecinto from "./components/MiRecinto";
 import MiPerfil from "./components/MiPerfil";
 import Acceso from "./components/Acceso";
+import ClaveNueva from "./components/ClaveNueva";
 import BuscarCancha from "./components/BuscarCancha";
 import CanchasRecinto from "./components/CanchasRecinto";
 import ReservarCancha from "./components/ReservarCancha";
@@ -17,7 +19,7 @@ import Solicitudes from "./components/admin/Solicitudes";
 import Agenda from "./components/admin/Agenda";
 import MisCanchas from "./components/admin/MisCanchas";
 import { fechaLocal } from "./lib/deportes";
-import { hoy, minutos, seCruzan, sumarDias, textoHora, yaEmpezo } from "./lib/horas";
+import { estadoPartido, hoy, minutos, seCruzan, sumarDias, textoHora, yaEmpezo } from "./lib/horas";
 import BarraInferior from "./components/BarraInferior";
 
 // Los mensajes de Supabase vienen en inglés.
@@ -26,9 +28,22 @@ const mensajeAcceso = (error) =>
     invalid_credentials: "Correo o contraseña incorrectos.",
     email_not_confirmed: "Confirma tu correo antes de entrar: te enviamos un enlace.",
     user_already_exists: "Ya existe una cuenta con ese correo. Inicia sesión.",
+    same_password: "Esa ya era tu contraseña. Elige una distinta.",
     weak_password: "La contraseña es muy débil. Usa al menos 6 caracteres.",
     over_email_send_rate_limit: "Demasiados intentos. Espera unos minutos.",
   })[error.code] ?? "No pudimos completar la acción: " + error.message;
+
+// Los enlaces de los correos de Supabase vuelven con sus datos después del "#".
+// Se leen al cargar, porque Supabase los borra de la dirección enseguida.
+const datosCorreo = new URLSearchParams(window.location.hash.slice(1));
+const VIENE_A_RECUPERAR = datosCorreo.get("type") === "recovery";
+const ENLACE_VENCIDO = datosCorreo.has("error_code");
+
+// Invitación en la dirección: "?partido=" (código) o "?joinBooking=" (id de reserva).
+const leerInvitacion = () => {
+  const datos = new URLSearchParams(window.location.search);
+  return { partido: datos.get("partido"), reserva: datos.get("joinBooking") };
+};
 
 // Pantallas del administrador: al entrar a cualquiera se actualizan sus datos.
 const PANTALLAS_ADMIN = ["home", "myCourts", "bookingRequests", "calendar"];
@@ -49,6 +64,7 @@ function App() {
   const [profile, setProfile] = useState(null);
   const [screen, setScreen] = useState("home");
   const [sesionLista, setSesionLista] = useState(false); // ya se sabe si hay sesión
+  const [recuperando, setRecuperando] = useState(VIENE_A_RECUPERAR); // falta elegir la clave nueva
   const [zonaElegida, setZonaElegida] = useState(null); // { ciudad, punto }
 
   const [matches, setMatches] = useState([]);
@@ -92,7 +108,7 @@ function App() {
       setHomeLoading(false);
       if (error) return;
 
-      setHomeMatches(data || []);
+      setHomeMatches((data || []).filter((p) => estadoPartido(p) === "proximo"));
     };
 
     cargarPartidosHome();
@@ -113,24 +129,39 @@ function App() {
 
       if (data.user) {
         await fetchProfile(data.user.id);
-        const params = new URLSearchParams(window.location.search);
-
-        const bookingId = params.get("joinBooking");
-
-        if (bookingId) {
-          await joinBooking(
-            bookingId,
-            data.user.id
-          );
-        
-        window.history.replaceState({}, document.title, window.location.pathname);
-        }
+        await atenderInvitacion(data.user.id);
       }
       setSesionLista(true);
     };
 
     getUser();
+    // Solo al abrir la app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Abre el partido de un enlace de invitación (sin inscribir a nadie) o responde
+  // la invitación a una reserva. Se llama al abrir la app y al entrar.
+  const atenderInvitacion = async (userId) => {
+    const { partido, reserva } = leerInvitacion();
+    if (!partido && !reserva) return;
+    window.history.replaceState({}, document.title, "/");
+
+    if (reserva) {
+      await joinBooking(reserva, userId);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("matches")
+      .select("*, match_participants ( id )")
+      .eq("invite_code", partido)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (error) alert("No pudimos abrir la invitación. Revisa tu conexión y abre el enlace otra vez.");
+    else if (!data) alert("Ese partido ya no está disponible.");
+    else await openMatchDetail(data);
+  };
 
   const fetchProfile = async (userId) => {
   const { data, error } = await supabase
@@ -180,6 +211,7 @@ function App() {
     if (!data.session) return "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.";
 
     await fetchProfile(data.user.id);
+    await atenderInvitacion(data.user.id);
     setUser(data.user);
     return null;
   };
@@ -189,7 +221,23 @@ function App() {
     if (error) return mensajeAcceso(error);
 
     await fetchProfile(data.user.id);
+    await atenderInvitacion(data.user.id);
     setUser(data.user);
+    return null;
+  };
+
+  // Envía el correo con el enlace para crear una contraseña nueva.
+  const handleRecover = async (correo) => {
+    const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+      redirectTo: window.location.origin,
+    });
+    return error ? mensajeAcceso(error) : null;
+  };
+
+  const saveNewPassword = async (clave) => {
+    const { error } = await supabase.auth.updateUser({ password: clave });
+    if (error) return mensajeAcceso(error);
+    setRecuperando(false);
     return null;
   };
 
@@ -680,11 +728,16 @@ const fetchPublicMatches = async () => {
     return;
   }
 
-  setPublicMatches(data);
+  setPublicMatches(data.filter((p) => estadoPartido(p) === "proximo"));
   setScreen("publicMatches");
 };
 
   const joinMatch = async () => {
+    // La pantalla pudo quedar abierta desde antes de que empezara.
+    if (estadoPartido(selectedMatch) !== "proximo") {
+      alert("Este partido ya comenzó.");
+      return;
+    }
     if (participants.length >= selectedMatch.max_players) {
   alert("Partido completo");
   return;
@@ -716,28 +769,35 @@ const fetchPublicMatches = async () => {
   await fetchParticipants(selectedMatch.id);
   };
 
-const assignTeams = async () => {
-  if (participants.length === 0) {
-    alert("No hay participantes para asignar");
-    return;
-  }
+// Las dos funciones de abajo usan supabase/migraciones/005_equipos_y_resultado.sql.
+// Devuelven un mensaje de error, o null si salió bien. P0001 es el mensaje de la propia función.
+const saveTeams = async (ajustes, equipos) => {
+  const jugadores = Object.entries(equipos).flatMap(([team, puestos]) =>
+    puestos.map((p, slot) => p && { id: p.id, team, slot }).filter(Boolean)
+  );
+  const { error } = await supabase.rpc("guardar_equipos", {
+    p_partido: selectedMatch.id,
+    p_ajustes: ajustes,
+    p_jugadores: jugadores,
+  });
+  if (error) return error.code === "P0001" ? error.message : "No pudimos guardar los equipos. Inténtalo más tarde.";
 
-  for (let i = 0; i < participants.length; i++) {
-    const team = i % 2 === 0 ? "local" : "visit";
-
-    const { error } = await supabase
-      .from("match_participants")
-      .update({ team: team })
-      .eq("id", participants[i].id);
-
-    if (error) {
-      alert("Error asignando equipos: " + error.message);
-      return;
-    }
-  }
-
+  setSelectedMatch((m) => ({ ...m, team_setup: ajustes }));
   await fetchParticipants(selectedMatch.id);
-  alert("Equipos asignados 🔥");
+  setScreen("matchDetail");
+  return null;
+};
+
+const saveResult = async (local, visita) => {
+  const { error } = await supabase.rpc("registrar_resultado", {
+    p_partido: selectedMatch.id,
+    p_local: local,
+    p_visita: visita,
+  });
+  if (error) return error.code === "P0001" ? error.message : "No pudimos guardar el resultado. Inténtalo más tarde.";
+
+  setSelectedMatch((m) => ({ ...m, score_local: local, score_visit: visita }));
+  return null;
 };
 
 const fetchBookingParticipants = async (bookingId) => {
@@ -784,7 +844,15 @@ if (!sesionLista) {
   return <div className="min-h-screen bg-[#0b0a08]" />;
 }
 
-if (!user) return <Acceso onEntrar={handleLogin} onCrear={handleRegister} />;
+if (!user) {
+  const { partido, reserva } = leerInvitacion();
+  let aviso = "";
+  if (ENLACE_VENCIDO) aviso = "El enlace del correo venció o ya se usó. Pide uno nuevo.";
+  else if (partido || reserva) aviso = "Te invitaron a jugar. Entra o crea tu cuenta para ver el partido.";
+  return <Acceso onEntrar={handleLogin} onCrear={handleRegister} onRecuperar={handleRecover} aviso={aviso} />;
+}
+
+if (recuperando) return <ClaveNueva onGuardar={saveNewPassword} />;
 
  const esAdmin = profile?.role === "venue_admin";
  const zona = zonaElegida
@@ -863,7 +931,19 @@ if (screen === "matchDetail" && selectedMatch) {
       onVolver={volverDelDetalle}
       onUnirme={joinMatch}
       onSalir={leaveMatch}
-      onAsignarEquipos={assignTeams}
+      onGestionar={() => setScreen("matchTeams")}
+      onRegistrar={saveResult}
+    />
+  );
+}
+
+if (screen === "matchTeams" && selectedMatch) {
+  return (
+    <GestionEquipos
+      partido={selectedMatch}
+      participantes={participants}
+      onGuardar={saveTeams}
+      onVolver={() => setScreen("matchDetail")}
     />
   );
 }
@@ -1231,8 +1311,9 @@ if (screen === "venueCourts" && selectedVenue) {
   );
  };
 
- // El inicio del jugador y "Crear partido" ya traen su propia barra.
- const traeSuBarra = (screen === "home" && !esAdmin) || screen === "createMatch";
+ // El inicio del jugador y "Crear partido" ya traen su propia barra. "Gestión de
+ // equipos" no lleva, para no salir de ahí sin guardar.
+ const traeSuBarra = (screen === "home" && !esAdmin) || screen === "createMatch" || screen === "matchTeams";
  if (traeSuBarra) return renderPantalla();
 
  const secciones = {

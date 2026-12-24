@@ -72,7 +72,7 @@ export default function ReservarCancha({ cancha, cargarAgenda, onReservar, onVol
         {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
 
         {!agenda ? (
-          !error && <p className="mt-4 text-zinc-500">Cargando horarios…</p>
+          !error && <p className="mt-4 text-zinc-400">Cargando horarios…</p>
         ) : (
           <>
             {!quedanLibres && <p className="mt-2 text-sm text-zinc-400">No quedan horas libres este día. Prueba con otro.</p>}

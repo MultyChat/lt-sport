@@ -1,14 +1,15 @@
 // Piezas de interfaz que comparten varias pantallas.
 import { useState } from "react";
 import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj } from "./iconos";
-import { DEPORTES, ESTILO_DEPORTE, fechaCorta, horario, tipoDeporte, yaPaso } from "../lib/deportes";
+import { DEPORTES, ESTILO_DEPORTE, fechaCorta, horario, tipoDeporte } from "../lib/deportes";
+import { estadoPartido } from "../lib/horas";
 
-export function EncabezadoPantalla({ titulo, onVolver }) {
+export function EncabezadoPantalla({ titulo, onVolver, etiquetaVolver = "Volver al inicio" }) {
   return (
     <header className="grid grid-cols-[40px_1fr_40px] items-center">
       <button
         onClick={onVolver}
-        aria-label="Volver al inicio"
+        aria-label={etiquetaVolver}
         className="-ml-2 p-2 rounded-full text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
       >
         <IconoChevron dir="left" className="w-6 h-6" />
@@ -79,11 +80,13 @@ export function FiltroDeportes({ filtro, onCambiar, className = "" }) {
 
 export function TarjetaPartido({ partido, nota, onAbrir }) {
   const inscritos = partido.match_participants?.length ?? 0;
-  const pasado = yaPaso(partido.match_date);
+  const estado = estadoPartido(partido);
+  const pasado = estado === "finalizado";
   const completo = inscritos >= partido.max_players;
 
   let chip = { texto: "Disponible", color: "bg-emerald-500/15 text-emerald-300" };
   if (pasado) chip = { texto: "Finalizado", color: "bg-white/10 text-zinc-300" };
+  else if (estado === "en curso") chip = { texto: "En curso", color: "bg-white/10 text-zinc-300" };
   else if (completo) chip = { texto: "Completo", color: "bg-[#e8b65a]/15 text-[#f6cf86]" };
 
   return (
