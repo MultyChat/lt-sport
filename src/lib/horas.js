@@ -41,8 +41,10 @@ export const yaEmpezo = (fecha, hora) => {
   return fecha < dia || (fecha === dia && minutos(hora) <= ahora.getHours() * 60 + ahora.getMinutes());
 };
 
-// Estado de un partido según su fecha y sus horas: "proximo" | "en curso" | "finalizado".
-export const estadoPartido = ({ match_date, start_time, end_time }) => {
+// Estado de un partido según su fecha y sus horas: "proximo" | "en curso" | "finalizado",
+// o "cancelado" si quien organiza lo canceló (migración 006).
+export const estadoPartido = ({ match_date, start_time, end_time, cancelled_at }) => {
+  if (cancelled_at) return "cancelado";
   if (!match_date) return "proximo";
   // Sin hora no se sabe si empezó: vale todo el día.
   if (!start_time) return match_date < hoy() ? "finalizado" : "proximo";

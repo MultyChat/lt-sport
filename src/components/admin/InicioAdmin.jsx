@@ -20,7 +20,7 @@ function Enlace({ Icono, texto, onClick }) {
 }
 
 // panel = { recinto, canchas, reservas }, o null mientras carga.
-export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, onMiRecinto, navegacion, onCerrarSesion }) {
+export default function InicioAdmin({ perfil, panel, solicitudes, avisos, onResponder, onMiRecinto, navegacion, onCerrarSesion }) {
   const deHoy = (panel?.reservas ?? [])
     .filter((r) => r.status === "confirmed" && r.booking_date === hoy())
     .sort((a, b) => a.start_time.localeCompare(b.start_time));
@@ -41,6 +41,8 @@ export default function InicioAdmin({ perfil, panel, solicitudes, onResponder, o
       <main className="max-w-md mx-auto px-5 pt-8 pb-8">
         <p className="text-[15px] text-zinc-400">Hola, {perfil.full_name?.split(" ")[0] || "administrador"}</p>
         <h1 className="mt-1 text-[28px] font-semibold leading-tight break-words">{recinto?.name || "Tu recinto"}</h1>
+
+        {avisos}
 
         {!panel && <p className="mt-10 text-center text-zinc-400">Cargando tu recinto…</p>}
 

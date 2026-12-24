@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Cancha from "./Cancha";
 import { EncabezadoPantalla, Pestanas } from "./piezas";
 import { COLORES, NOMBRE_EQUIPO, ajustesDe, colorDe, emparejar, formacionesDe, intercambiar, mezclar, porLado, repartir } from "../lib/equipos";
 import { claseOpcion, clasePrincipal, claseSecundario } from "../lib/estilos";
 import { nombreCorto } from "../lib/formato";
+import { useAntesDeSalir } from "../lib/ruta";
 
 const LADOS = ["local", "visit"];
 
@@ -44,6 +45,9 @@ export default function GestionEquipos({ partido, participantes, onGuardar, onVo
   const [saliendo, setSaliendo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
+
+  // También con el botón "atrás" del teléfono.
+  useAntesDeSalir(hayCambios, useCallback(() => setSaliendo(true), []));
 
   const cambiarEquipos = (nuevos) => {
     setEquipos(nuevos);
@@ -142,11 +146,9 @@ export default function GestionEquipos({ partido, participantes, onGuardar, onVo
                 </button>
               ))}
             </div>
-            <Cancha deporte={partido.sport} equipos={equipos} ajustes={ajustes} solo={lado} camisetas />
-
-            <h2 className="mt-5 text-lg font-medium">Formación del {NOMBRE_EQUIPO[lado]}</h2>
+            <h2 className="text-lg font-medium">Formación del {NOMBRE_EQUIPO[lado]}</h2>
             <p className="text-sm text-zinc-400">Se cuenta desde el arco propio hacia adelante.</p>
-            <div className="mt-3 grid grid-flow-col auto-cols-fr gap-2">
+            <div className="mt-3 mb-4 grid grid-flow-col auto-cols-fr gap-2">
               {formacionesDe(cantidad).map((f) => (
                 <button
                   key={f}
@@ -159,6 +161,7 @@ export default function GestionEquipos({ partido, participantes, onGuardar, onVo
                 </button>
               ))}
             </div>
+            <Cancha deporte={partido.sport} equipos={equipos} ajustes={ajustes} solo={lado} camisetas />
           </>
         )}
       </main>

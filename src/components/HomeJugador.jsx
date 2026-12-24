@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import SelectorCiudad from "./SelectorCiudad";
 import BarraInferior from "./BarraInferior";
 import { FiltroDeportes } from "./piezas";
@@ -11,9 +11,6 @@ import {
 } from "../lib/deportes";
 import { ciudadCercana } from "../data/mapaCiudades";
 import { distanciaMetros, pedirUbicacion, puntoDe, textoDistancia } from "../lib/geo";
-
-// El mapa (MapLibre) pesa bastante: se descarga solo al abrir esa sección.
-const SeccionMapa = lazy(() => import("./mapa/SeccionMapa"));
 
 // Ciudades del selector. A futuro: las más usadas por el jugador.
 const CIUDADES = ["Temuco", "Quellón", "Valdivia"];
@@ -86,20 +83,18 @@ function TarjetaPartido({ partido, metros, onAbrir }) {
 
 /* ---------------------------- Componente ---------------------------- */
 export default function HomeJugador({
-  partidos,
-  recintos,
-  cargando,
+  partidos, // ya vienen filtrados por la zona
+  carga, // { cargando, error, recargar }
+  avisos,
   zona, // { ciudad, punto }: punto solo si la persona compartió su ubicación
   onZona,
   onCrearPartido,
   navegacion,
   onAbrirPartido,
   onBuscarCancha,
-  onVerRecinto,
+  onVerMapa,
   onCerrarSesion,
 }) {
-  // Qué se muestra dentro del Home: "inicio" o "mapa".
-  const [vista, setVista] = useState("inicio");
   const [filtro, setFiltro] = useState("todos");
 
   // Devuelve un mensaje de error, o null si salió bien.
@@ -134,7 +129,7 @@ export default function HomeJugador({
   }, [zona.elegida, onZona]);
 
   // Partidos del deporte elegido: los más cercanos primero si se conoce la
-  // ubicación, y si no, primero los de la ciudad elegida.
+  // ubicación, y si no, en orden de fecha.
   const visibles = useMemo(() => {
     return partidos
       .filter((p) => cumpleFiltro(filtro, p.sport))
@@ -142,42 +137,9 @@ export default function HomeJugador({
         const punto = puntoDe(p);
         return { partido: p, metros: zona.punto && punto ? distanciaMetros(zona.punto, punto) : null };
       })
-      .sort(
-        (a, b) =>
-          (a.metros ?? Infinity) - (b.metros ?? Infinity) ||
-          (b.partido.city === zona.ciudad) - (a.partido.city === zona.ciudad)
-      );
-  }, [partidos, filtro, zona]);
-
-  const barra = (
-    <BarraInferior
-      activo="inicio"
-      navegacion={{ ...navegacion, onInicio: () => setVista("inicio") }}
-    />
-  );
-
-  if (vista === "mapa") {
-    return (
-      <Suspense
-        fallback={
-          <div className="fixed inset-0 bg-[#0d0c0a] text-zinc-400 font-display flex items-center justify-center">
-            Cargando mapa…
-          </div>
-        }
-      >
-        <SeccionMapa
-          zona={zona}
-          partidos={partidos}
-          recintos={recintos}
-          onVolver={() => setVista("inicio")}
-          onPerfil={navegacion.onPerfil}
-          onCrearPartido={onCrearPartido}
-          onAbrirPartido={onAbrirPartido}
-          onVerRecinto={onVerRecinto}
-        />
-      </Suspense>
-    );
-  }
+      // Con dos sin distancia la resta no es un número: quedan como venían.
+      .sort((a, b) => (a.metros ?? Infinity) - (b.metros ?? Infinity) || 0);
+  }, [partidos, filtro, zona.punto]);
 
   const encabezado = (
     <Encabezado
@@ -198,6 +160,7 @@ export default function HomeJugador({
 
       <main className="relative max-w-md mx-auto px-6 pt-8 pb-32">
         {encabezado}
+        {avisos}
 
         <h1 className="mt-8 text-[32px] leading-tight font-medium">
           <span className="text-zinc-100">¡Encuentra tu</span>
@@ -215,10 +178,10 @@ export default function HomeJugador({
           <div className="flex items-center justify-between">
             <h2 id="titulo-cercanos" className="flex items-center gap-2 text-lg font-medium">
               <IconoPin className="w-5 h-5 text-[#e8b65a]" />
-              Partidos cerca de ti
+              {zona.punto ? "Partidos cerca de ti" : `Partidos en ${zona.ciudad}`}
             </h2>
             <button
-              onClick={() => setVista("mapa")}
+              onClick={onVerMapa}
               className="-my-2 min-h-11 flex items-center gap-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a] rounded"
             >
               Ver mapa
@@ -227,18 +190,28 @@ export default function HomeJugador({
           </div>
 
           <div className="mt-4 -mx-6 px-6 flex gap-3 overflow-x-auto snap-x sin-scroll pb-2">
-            {cargando && (
+            {carga.cargando && (
               <p className="text-zinc-400 text-sm py-10">Buscando partidos…</p>
             )}
 
-            {!cargando && visibles.length === 0 && (
+            {!carga.cargando && visibles.length === 0 && (
               <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 text-center">
-                <p className="text-zinc-300">No hay partidos de otros jugadores por ahora.</p>
-                <p className="text-zinc-400 text-sm mt-1">Los que tú creas están en Mis partidos.</p>
+                <p role={carga.error ? "alert" : undefined} className="text-zinc-300">
+                  {carga.error ||
+                    (filtro === "todos"
+                      ? `No hay partidos de otros jugadores en ${zona.ciudad} por ahora.`
+                      : `No hay partidos de ese deporte en ${zona.ciudad} por ahora.`)}
+                </p>
+                <button
+                  onClick={carga.error ? carga.recargar : navegacion.onExplorar}
+                  className="mt-2 min-h-11 px-2 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a] rounded"
+                >
+                  {carga.error ? "Reintentar" : "Ver en otras ciudades"}
+                </button>
               </div>
             )}
 
-            {!cargando &&
+            {!carga.cargando &&
               visibles.map(({ partido, metros }) => (
                 <TarjetaPartido key={partido.id} partido={partido} metros={metros} onAbrir={onAbrirPartido} />
               ))}
@@ -269,7 +242,7 @@ export default function HomeJugador({
         </button>
       </main>
 
-      {barra}
+      <BarraInferior activo="inicio" navegacion={navegacion} />
     </div>
   );
 }

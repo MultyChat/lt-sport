@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import BarraInferior from "./BarraInferior";
 import CampoUbicacion from "./CampoUbicacion";
 import SelectorFechaHora from "./SelectorFechaHora";
 import { IconoCalendario, IconoChevron, IconoMas, IconoPin } from "./iconos";
 import { ESTILO_DEPORTE, etiquetaDia, tipoDeporte } from "../lib/deportes";
-import { minutos, textoHora, yaEmpezo } from "../lib/horas";
+import { hoy, minutos, sumarDias, textoHora, yaEmpezo } from "../lib/horas";
 import { formatoCLP, miles } from "../lib/formato";
+import { puntoDe } from "../lib/geo";
 import { chileRegions } from "../data/chileCities";
 import { CANCHAS } from "../data/canchas";
 
@@ -106,42 +107,75 @@ function FilaDesplegable({ id, icono: Icono, texto, vacio, accion, abierto, onTo
 const claseCampo =
   "w-full rounded-xl border border-white/10 bg-[#15130f] px-3 py-2.5 text-[15px] text-white outline-none focus:border-[#e8b65a]/60 [color-scheme:dark]";
 
+// Valores con que parte el formulario al editar un partido.
+const datosDe = (partido) => {
+  const inicio = partido.start_time?.slice(0, 5) ?? "";
+  const largo = inicio && partido.end_time ? (minutos(partido.end_time) - minutos(inicio) + 1440) % 1440 : 0;
+  return {
+    deporte: partido.sport,
+    fecha: partido.match_date,
+    inicio,
+    duracion: largo || 60,
+    ciudad: partido.city || "",
+    lugar: partido.location_text || "",
+    punto: puntoDe(partido),
+    jugadores: partido.max_players,
+    precio: partido.court_price == null ? "" : String(partido.court_price),
+    descripcion: partido.description || "",
+  };
+};
+
 /* ---------------------------- Pantalla ---------------------------- */
+// Mismo día de la semana y hora que un partido anterior, en la próxima fecha que se pueda.
+const proximaFecha = ({ fecha, inicio }) => {
+  let nueva = sumarDias(fecha, 7);
+  while (nueva < hoy() || (inicio && yaEmpezo(nueva, inicio))) nueva = sumarDias(nueva, 7);
+  return nueva;
+};
+
+// Con "partido" edita ese partido; con "repetir" crea uno nuevo con sus datos.
 export default function CrearPartido({
+  partido = null,
+  repetir = null,
+  inscritos = 0, // al editar: no se puede bajar de los que ya entraron
   ciudadInicial,
   lugarInicial, // { nombre, ciudad, punto } al venir desde el mapa, o null
   onVolver,
   onPublicar,
   navegacion,
 }) {
-  const [deporte, setDeporte] = useState("");
-  const [fecha, setFecha] = useState("");
-  const [inicio, setInicio] = useState("");
-  const [duracion, setDuracion] = useState(60); // minutos
-  const [ciudad, setCiudad] = useState(lugarInicial?.ciudad || ciudadInicial || "");
-  const [lugar, setLugar] = useState(lugarInicial?.nombre || "");
-  const [punto, setPunto] = useState(lugarInicial?.punto || null); // [lng, lat], opcional
+  const [iniciales] = useState(() => {
+    if (partido) return datosDe(partido);
+    if (!repetir) return null;
+    const datos = datosDe(repetir);
+    return { ...datos, fecha: proximaFecha(datos) };
+  });
+  const [invitar, setInvitar] = useState(true); // al repetir: avisar a quienes jugaron
+  const [deporte, setDeporte] = useState(iniciales?.deporte ?? "");
+  const [fecha, setFecha] = useState(iniciales?.fecha ?? "");
+  const [inicio, setInicio] = useState(iniciales?.inicio ?? "");
+  const [duracion, setDuracion] = useState(iniciales?.duracion ?? 60); // minutos
+  const [ciudad, setCiudad] = useState(iniciales?.ciudad ?? (lugarInicial?.ciudad || ciudadInicial || ""));
+  const [lugar, setLugar] = useState(iniciales?.lugar ?? (lugarInicial?.nombre || ""));
+  const [punto, setPunto] = useState(iniciales?.punto ?? (lugarInicial?.punto || null)); // [lng, lat], opcional
   // Nombre de la cancha conocida que puso el punto ("" si lo marcó la persona).
-  const [cancha, setCancha] = useState(lugarInicial?.nombre || "");
-  const [jugadores, setJugadores] = useState(10);
-  const [juego, setJuego] = useState(true); // quien crea también ocupa un cupo
-  const [precio, setPrecio] = useState(""); // solo dígitos, en pesos
-  const [descripcion, setDescripcion] = useState("");
+  const [cancha, setCancha] = useState(iniciales?.lugar ?? (lugarInicial?.nombre || ""));
+  const [jugadores, setJugadores] = useState(iniciales?.jugadores ?? 10);
+  const [juego, setJuego] = useState(!partido); // quien crea también ocupa un cupo
+  const [precio, setPrecio] = useState(iniciales?.precio ?? ""); // solo dígitos, en pesos
+  const [descripcion, setDescripcion] = useState(iniciales?.descripcion ?? "");
   const [abierto, setAbierto] = useState(null); // "fecha" | "lugar" | null
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
 
-  // Al entrar, partir desde arriba (no heredar el scroll del inicio).
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
+  const minimo = Math.max(MIN_JUGADORES, inscritos);
 
   // Grupos de campos: cada uno completo enciende un punto más.
   const fin = inicio ? textoHora(minutos(inicio) + duracion) : "";
   const horarioValido = fecha && inicio && !yaEmpezo(fecha, inicio);
   const grupoCuando = Boolean(deporte && horarioValido);
   const grupoDonde = Boolean(ciudad && lugar.trim());
-  const grupoQuienes = jugadores >= MIN_JUGADORES && precio !== "";
+  const grupoQuienes = jugadores >= minimo && (precio !== "" || (partido && iniciales.precio === ""));
   const completos = [grupoCuando, grupoDonde, grupoQuienes].filter(Boolean).length;
   const listo = completos === 3;
 
@@ -176,7 +210,7 @@ export default function CrearPartido({
     setCancha("");
   };
 
-  const cuposLibres = jugadores - (juego ? 1 : 0);
+  const cuposLibres = jugadores - (partido ? inscritos : juego ? 1 : 0);
 
   const alternar = (panel) => setAbierto((a) => (a === panel ? null : panel));
 
@@ -199,8 +233,9 @@ export default function CrearPartido({
       end_time: fin,
       max_players: jugadores,
       description: descripcion.trim(),
-      precio: Number(precio),
+      precio: precio === "" ? null : Number(precio),
       juego,
+      invitar: Boolean(repetir) && invitar,
       punto,
     });
     setEnviando(false);
@@ -220,18 +255,22 @@ export default function CrearPartido({
         {/* Encabezado */}
         <button
           onClick={onVolver}
-          aria-label="Volver al inicio"
+          aria-label="Volver"
           className="-ml-2 p-2 rounded-full text-zinc-200 hover:text-white focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
         >
           <IconoChevron dir="left" className="w-6 h-6" />
         </button>
 
-        <h1 className="mt-1 text-center text-[28px] font-semibold">Crear partido</h1>
+        <h1 className="mt-1 text-center text-[28px] font-semibold">{partido ? "Editar partido" : repetir ? "Repetir partido" : "Crear partido"}</h1>
         <p className="mt-1 text-center text-sm text-zinc-400">
-          Organiza un encuentro deportivo con tu comunidad.
+          {partido
+            ? "Si cambias el día, la hora, el lugar o el precio, avisaremos a los inscritos."
+            : repetir
+            ? "Copiamos los datos del anterior. Revisa la fecha y publícalo."
+            : "Organiza un encuentro deportivo con tu comunidad."}
         </p>
 
-        <Pasos completos={completos} />
+        {!partido && <Pasos completos={completos} />}
 
         {/* Tarjeta con los campos */}
         <section className="mt-6 rounded-3xl border border-white/10 bg-[#17150f]/90 p-5 space-y-5">
@@ -247,12 +286,14 @@ export default function CrearPartido({
               <select
                 id="cp-deporte"
                 value={deporte}
+                disabled={Boolean(partido)}
                 onChange={(e) => setDeporte(e.target.value)}
                 className={`w-full appearance-none rounded-2xl border border-white/10 bg-[#1f1c17] pl-12 pr-10 py-3.5 text-[15px] outline-none focus-visible:outline-2 focus-visible:outline-[#e8b65a] [color-scheme:dark] ${
                   deporte ? "text-zinc-100" : "text-zinc-400"
                 }`}
               >
                 <option value="">Elige un deporte</option>
+                {deporte && !OPCIONES_DEPORTE.includes(deporte) && <option value={deporte}>{deporte}</option>}
                 {OPCIONES_DEPORTE.map((d) => (
                   <option key={d} value={d}>{d}</option>
                 ))}
@@ -351,8 +392,8 @@ export default function CrearPartido({
               <div className="flex items-center rounded-2xl border border-white/10 bg-[#1f1c17] overflow-hidden" role="group" aria-labelledby="cp-jugadores">
                 <button
                   type="button"
-                  onClick={() => setJugadores((n) => Math.max(MIN_JUGADORES, n - 1))}
-                  disabled={jugadores <= MIN_JUGADORES}
+                  onClick={() => setJugadores((n) => Math.max(minimo, n - 1))}
+                  disabled={jugadores <= minimo}
                   aria-label="Un jugador menos"
                   className="w-12 h-12 flex items-center justify-center text-[#e8b65a] disabled:text-zinc-600 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
                 >
@@ -377,6 +418,7 @@ export default function CrearPartido({
           </div>
 
           {/* ¿Quien organiza también juega? */}
+          {!partido && (
           <button
             type="button"
             role="switch"
@@ -403,6 +445,19 @@ export default function CrearPartido({
               />
             </span>
           </button>
+          )}
+
+          {repetir && (
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] text-zinc-200">
+              <input
+                type="checkbox"
+                checked={invitar}
+                onChange={(e) => setInvitar(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[#e8b65a]"
+              />
+              Avisar a quienes estaban en el partido anterior
+            </label>
+          )}
 
           {/* Precio de la cancha (campo nuevo) */}
           <div>
@@ -463,11 +518,15 @@ export default function CrearPartido({
               : "bg-[#2a2620] text-zinc-400"
           }`}
         >
-          {enviando ? "Publicando…" : "Publicar partido"}
+          {partido
+            ? enviando ? "Guardando…" : "Guardar cambios"
+            : enviando ? "Publicando…" : "Publicar partido"}
         </button>
         {!listo && (
           <p className="mt-2 text-center text-xs text-zinc-400">
-            Completa deporte, fecha, lugar y precio para publicar.
+            {partido
+              ? "Revisa que la fecha no haya pasado y que estén el lugar y el precio."
+              : "Completa deporte, fecha, lugar y precio para publicar."}
           </p>
         )}
       </main>

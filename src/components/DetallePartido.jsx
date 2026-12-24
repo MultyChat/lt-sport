@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { IconoCalendario, IconoChevron, IconoGrupo, IconoReloj, IconoRuta } from "./iconos";
 import Cancha from "./Cancha";
+import Notificaciones from "./Notificaciones";
 import PartidoFinalizado from "./PartidoFinalizado";
 import { AccionConfirmada } from "./piezas";
 import { NOMBRE_EQUIPO, ajustesDe, porLado, repartir } from "../lib/equipos";
 import { etiquetaDia, horario } from "../lib/deportes";
 import { estadoPartido } from "../lib/horas";
 import { formatoCLP, iniciales, nombreCorto } from "../lib/formato";
+import { claseSecundario } from "../lib/estilos";
 import { enlaceComoLlegar, puntoDe } from "../lib/geo";
+import { nivelEn } from "../lib/niveles";
 
 const IconoNota = ({ className }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -51,11 +54,20 @@ function Fila({ icono: Icono, children }) {
 export default function DetallePartido({
   partido,
   participantes,
+  espera, // ids de quienes esperan un cupo, en orden
+  control, // pagos y asistencia que esta persona puede ver
+  asistencia,
   usuarioId,
   onVolver,
+  onEsperar,
+  onNoEsperar,
+  onControl,
+  onRepetir,
   onUnirme,
   onSalir,
   onGestionar,
+  onEditar,
+  onCancelar,
   onRegistrar,
 }) {
   const [uniendo, setUniendo] = useState(false);
@@ -66,10 +78,14 @@ export default function DetallePartido({
   const ajustes = ajustesDe(partido);
   const equipoDe = (p) => ["local", "visit"].find((lado) => equipos[lado].includes(p));
   const cupos = Math.max(0, partido.max_players - participantes.length);
-  const yaEstoy = participantes.some((p) => p.user_id === usuarioId);
+  const miInscripcion = participantes.find((p) => p.user_id === usuarioId);
+  const yaEstoy = Boolean(miInscripcion);
+  const miTurno = espera.indexOf(usuarioId) + 1; // 0 = no está esperando
+  const miParte = partido.court_price > 0 ? Math.ceil(partido.court_price / partido.max_players) : 0;
   const punto = puntoDe(partido);
   const estado = estadoPartido(partido);
   const abierto = estado === "proximo"; // después de empezar nadie entra ni sale
+  const cancelado = estado === "cancelado";
   const soyOrganizador = partido.creator_id === usuarioId;
   // App.jsx lee "?partido=" al abrir la app y muestra este partido.
   const enlace = `${window.location.origin}/?partido=${partido.invite_code}`;
@@ -80,14 +96,22 @@ export default function DetallePartido({
     enlace,
   ].join("\n");
 
+  const mensajeCancelado = `Se canceló el partido de ${partido.sport} (${fechaLarga(partido.match_date)}, ${horario(partido.start_time, partido.end_time)}).`;
+
   // Quien organiza va primero en la lista.
   const jugadores = [...participantes].sort(
     (a, b) => (b.user_id === partido.creator_id) - (a.user_id === partido.creator_id)
   );
 
+  // Nivel y asistencia de una persona, si se conocen.
+  const datosDe = (p) => {
+    const { partidos, asistidos } = asistencia[p.user_id] ?? {};
+    return [nivelEn(p.profiles, partido.sport), partidos && `vino a ${asistidos} de ${partidos}`].filter(Boolean).join(" · ");
+  };
+
   const unirme = async () => {
     setUniendo(true);
-    await onUnirme();
+    await (cupos === 0 ? onEsperar() : onUnirme());
     setUniendo(false);
   };
 
@@ -102,12 +126,13 @@ export default function DetallePartido({
   };
 
   let textoBoton = "Unirme al partido";
-  if (estado === "finalizado") textoBoton = "Partido finalizado";
+  if (cancelado) textoBoton = "Partido cancelado";
+  else if (estado === "finalizado") textoBoton = "Partido finalizado";
   else if (estado === "en curso") textoBoton = "El partido ya comenzó";
-  else if (cupos === 0) textoBoton = "Partido completo";
-  else if (uniendo) textoBoton = "Uniéndote…";
+  else if (uniendo) textoBoton = "Un momento…";
+  else if (cupos === 0) textoBoton = "Entrar a la lista de espera";
   else if (soyOrganizador) textoBoton = "Voy a jugar también";
-  const puedeUnirse = abierto && !yaEstoy && cupos > 0 && !uniendo;
+  const puedeUnirse = abierto && !yaEstoy && !uniendo;
 
   if (estado === "finalizado" && !verDetalle) {
     return (
@@ -116,6 +141,8 @@ export default function DetallePartido({
         cantidad={participantes.length}
         soyOrganizador={soyOrganizador}
         onRegistrar={onRegistrar}
+        onControl={onControl}
+        onRepetir={onRepetir}
         onVerDetalle={() => {
           setVerDetalle(true);
           window.scrollTo(0, 0);
@@ -128,7 +155,7 @@ export default function DetallePartido({
   return (
     <div className="min-h-screen bg-[#0b0a08] text-white font-display">
       {/* El espacio de abajo deja lugar al botón fijo */}
-      <main className="max-w-md mx-auto px-5 pt-6 pb-28">
+      <main className="max-w-md mx-auto px-5 pt-6 pb-36">
         <header className="grid grid-cols-[40px_1fr_40px] items-center">
           <button
             onClick={estado === "finalizado" ? () => setVerDetalle(false) : onVolver}
@@ -139,6 +166,30 @@ export default function DetallePartido({
           </button>
           <h1 className="text-center text-xl font-medium">Detalle del partido</h1>
         </header>
+
+        {cancelado && (
+          <div role="status" className="mt-4 rounded-2xl border border-red-400/50 bg-red-500/10 p-4">
+            <p className="text-[15px] text-red-200">
+              {soyOrganizador ? "Cancelaste este partido." : "Quien organiza canceló este partido."}
+            </p>
+            {soyOrganizador && participantes.length > 0 && (
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(mensajeCancelado)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-4 py-2 text-[15px] text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+              >
+                Avisar también por WhatsApp
+              </a>
+            )}
+          </div>
+        )}
+
+        {cancelado && soyOrganizador && (
+          <button onClick={onRepetir} className={`${claseSecundario} mt-3 min-h-11 w-full`}>
+            Organizarlo de nuevo
+          </button>
+        )}
 
         {/* Los equipos en la cancha */}
         <div className="mt-4">
@@ -177,7 +228,7 @@ export default function DetallePartido({
           <Fila icono={IconoGrupo}>
             {participantes.length} / {partido.max_players} jugadores
             <span className="text-zinc-400">
-              {cupos === 0 ? " · completo" : ` · ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`}`}
+              {cupos === 0 ? ` · completo${espera.length > 0 ? `, ${espera.length} en espera` : ""}` : ` · ${cupos === 1 ? "queda 1 cupo" : `quedan ${cupos} cupos`}`}
             </span>
           </Fila>
           {partido.court_price != null && (
@@ -194,6 +245,15 @@ export default function DetallePartido({
               )}
             </Fila>
           )}
+          {yaEstoy && !soyOrganizador && miParte > 0 && !cancelado && (
+            <Fila icono={IconoPrecio}>
+              {control[miInscripcion.id]?.pagado_at ? (
+                <span className="text-emerald-300">Pagaste tu parte</span>
+              ) : (
+                <>Tu parte: {formatoCLP(miParte)} <span className="text-zinc-400">· pendiente, la marca quien organiza</span></>
+              )}
+            </Fila>
+          )}
           {partido.description && <Fila icono={IconoNota}>{partido.description}</Fila>}
         </ul>
 
@@ -203,7 +263,7 @@ export default function DetallePartido({
             <h3 id="dp-jugadores" className="text-lg font-medium">
               Jugadores ({participantes.length})
             </h3>
-            {soyOrganizador && estado !== "finalizado" && (
+            {soyOrganizador && (abierto || estado === "en curso") && (
               <button
                 onClick={onGestionar}
                 className="-my-2 min-h-11 rounded px-1 text-[15px] text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
@@ -239,6 +299,7 @@ export default function DetallePartido({
                       {equipoDe(p) && (
                         <p className="text-sm text-zinc-400">{NOMBRE_EQUIPO[equipoDe(p)]}</p>
                       )}
+                      {datosDe(p) && <p className="text-sm text-zinc-400 break-words">{datosDe(p)}</p>}
                     </div>
                     {p.user_id === partido.creator_id && (
                       <span className="shrink-0 rounded-full bg-[#e8b65a]/15 px-3 py-1 text-xs text-[#f6cf86]">
@@ -251,6 +312,14 @@ export default function DetallePartido({
             </ul>
           )}
         </section>
+
+        {soyOrganizador && !cancelado && participantes.length > 0 && (
+          <button onClick={onControl} className={`${claseSecundario} mt-3 min-h-11 w-full`}>
+            Pagos y asistencia
+          </button>
+        )}
+
+        {abierto && (yaEstoy || miTurno > 0) && <Notificaciones breve />}
 
         {/* Invitación: solo sirve mientras se pueda entrar */}
         {abierto && (
@@ -276,6 +345,22 @@ export default function DetallePartido({
           </a>
         </section>
         )}
+
+        {soyOrganizador && abierto && (
+          <section className="mt-8" aria-labelledby="dp-organizar">
+            <h3 id="dp-organizar" className="text-lg font-medium">Cambiar el partido</h3>
+            <p className="mt-1 text-sm text-zinc-400">Los inscritos verán un aviso al abrir la app.</p>
+            <button onClick={onEditar} className={`${claseSecundario} mt-3 mb-2 min-h-11 w-full`}>
+              Editar partido
+            </button>
+            <AccionConfirmada
+              texto="Cancelar partido"
+              pregunta="¿Cancelas el partido para todos? No se puede deshacer."
+              textoSi="Sí, cancelar"
+              onConfirmar={onCancelar}
+            />
+          </section>
+        )}
       </main>
 
       {/* Botón fijo, justo encima de la barra de navegación */}
@@ -284,10 +369,26 @@ export default function DetallePartido({
           {yaEstoy && abierto ? (
             <AccionConfirmada
               texto="Salir del partido"
-              pregunta="¿Sales del partido? Tu cupo quedará libre."
+              pregunta={
+                espera.length > 0
+                  ? "¿Sales del partido? Tu cupo pasará a quien espera."
+                  : "¿Sales del partido? Tu cupo quedará libre."
+              }
               textoSi="Sí, salir"
               onConfirmar={onSalir}
             />
+          ) : miTurno > 0 && abierto ? (
+            <>
+              <p role="status" className="mb-2 text-center text-[15px] text-[#f6cf86]">
+                Eres {miTurno}.º en la lista de espera
+              </p>
+              <AccionConfirmada
+                texto="Salir de la lista de espera"
+                pregunta="¿Dejas la lista? Perderás tu lugar."
+                textoSi="Sí, salir"
+                onConfirmar={onNoEsperar}
+              />
+            </>
           ) : (
             <button
               onClick={unirme}

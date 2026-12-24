@@ -85,7 +85,8 @@ export function TarjetaPartido({ partido, nota, onAbrir }) {
   const completo = inscritos >= partido.max_players;
 
   let chip = { texto: "Disponible", color: "bg-emerald-500/15 text-emerald-300" };
-  if (pasado) chip = { texto: "Finalizado", color: "bg-white/10 text-zinc-300" };
+  if (estado === "cancelado") chip = { texto: "Cancelado", color: "bg-red-500/15 text-red-300" };
+  else if (pasado) chip = { texto: "Finalizado", color: "bg-white/10 text-zinc-300" };
   else if (estado === "en curso") chip = { texto: "En curso", color: "bg-white/10 text-zinc-300" };
   else if (completo) chip = { texto: "Completo", color: "bg-[#e8b65a]/15 text-[#f6cf86]" };
 
@@ -93,7 +94,7 @@ export function TarjetaPartido({ partido, nota, onAbrir }) {
     <button
       onClick={() => onAbrir(partido)}
       className={`block w-full rounded-2xl border border-white/10 bg-[#1a1815] p-4 text-left hover:border-[#e8b65a]/40 focus-visible:outline-2 focus-visible:outline-[#e8b65a] ${
-        pasado ? "opacity-60" : ""
+        pasado || estado === "cancelado" ? "opacity-60" : ""
       }`}
     >
       <div className="flex gap-4">
