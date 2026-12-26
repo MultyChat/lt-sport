@@ -10,11 +10,13 @@ export const telefonosVisibles = async () => {
   return Object.fromEntries((data ?? []).map((t) => [t.id, t.phone]));
 };
 
+// null si la cuenta no tiene perfil. Lanza un Error si no se pudo saber.
 export const miPerfil = async (id) => {
   const [{ data, error }, telefonos] = await Promise.all([
     supabase.from("profiles").select(COLUMNAS).eq("id", id).single(),
     telefonosVisibles().catch(() => ({})), // sin el teléfono se puede usar todo lo demás
   ]);
+  if (error?.code === "PGRST116") return null; // ninguna fila
   if (error) throw new Error("No pudimos cargar tu perfil. Revisa tu conexión.");
   return { ...data, phone: telefonos[id] ?? "" };
 };

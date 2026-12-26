@@ -1,3 +1,4 @@
+import { SiluetasLista } from "../Siluetas";
 import { useState } from "react";
 import { EncabezadoPantalla, FotoDeporte, SinResultados } from "../piezas";
 import { claseCampo, claseOpcion, clasePrincipal, claseSecundario } from "../../lib/estilos";
@@ -116,7 +117,7 @@ export default function MisCanchas({ recinto, canchas, cargando, onGuardar, onVo
 
         {!recinto ? (
           cargando ? (
-            <p className="mt-16 text-center text-zinc-400">Cargando canchas…</p>
+            <SiluetasLista texto="Cargando canchas…" cantidad={2} />
           ) : (
             <SinResultados texto="Primero registra tu recinto." boton="Registrar recinto" onClick={onMiRecinto} />
           )

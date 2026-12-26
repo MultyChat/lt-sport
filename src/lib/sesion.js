@@ -1,5 +1,5 @@
 // Sesión de la persona: entrar, crear cuenta, contraseña, perfil e invitaciones.
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { olvidarCargas } from "./carga";
 import { mostrarMensaje } from "./mensajes";
@@ -67,30 +67,72 @@ export const useSesion = () => {
   const [lista, setLista] = useState(false); // ya se sabe si hay sesión
   const [usuario, setUsuario] = useState(null);
   const [perfil, setPerfil] = useState(null);
+  const [sinConexion, setSinConexion] = useState(false); // no se pudo saber si hay sesión
   const [recuperando, setRecuperando] = useState(VIENE_A_RECUPERAR); // falta elegir la clave nueva
 
-  const abrir = async (nuevo) => {
-    try {
-      setPerfil(await miPerfil(nuevo.id));
-    } catch (e) {
-      mostrarMensaje(e.message, "error");
-    }
+  // Lanza un Error si no se pudo cargar el perfil. "pedido" es el perfil ya solicitado.
+  const abrir = async (nuevo, pedido = miPerfil(nuevo.id)) => {
+    const suyo = await pedido;
+    if (!suyo) mostrarMensaje("Tu cuenta no tiene perfil. Escríbenos para arreglarlo.", "error");
+    setPerfil(suyo);
     await atenderInvitacion(nuevo.id);
     setUsuario(nuevo);
   };
 
+  // Sin internet no se muestra el acceso: parecería que la sesión se cerró.
+  const iniciar = async () => {
+    setLista(false);
+    setSinConexion(false);
+    try {
+      // La sesión guardada dice quién es: se pide su perfil mientras se confirma que siga vigente.
+      const guardada = await supabase.auth.getSession();
+      if (guardada.error?.name === "AuthRetryableFetchError") throw guardada.error;
+      if (guardada.data.session) {
+        const pedido = miPerfil(guardada.data.session.user.id);
+        pedido.catch(() => {}); // si la sesión ya no sirve, este fallo no importa
+        // getUser bloquea la sesión hasta que responde el servidor: se le da el paso a lo anterior.
+        await new Promise((listo) => setTimeout(listo));
+        const { data, error } = await supabase.auth.getUser();
+        if (error?.name === "AuthRetryableFetchError") throw error;
+        if (data.user) await abrir(data.user, pedido);
+      }
+    } catch (e) {
+      console.error(e);
+      setSinConexion(true);
+    }
+    setLista(true);
+  };
+
   useEffect(() => {
-    supabase.auth.getUser().then(async ({ data }) => {
-      if (data.user) await abrir(data.user);
-      setLista(true);
-    });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    iniciar();
+    // Solo al abrir la app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Al volver internet se intenta de nuevo sin que la persona toque nada.
+  const alConectar = useEffectEvent(iniciar);
+  useEffect(() => {
+    if (!sinConexion) return;
+    const reintentar = () => alConectar();
+    window.addEventListener("online", reintentar);
+    return () => window.removeEventListener("online", reintentar);
+  }, [sinConexion]);
+
+  // Abre la app después de entrar. Devuelve un mensaje de error, o null si salió bien.
+  const abrirOExplicar = async (nuevo) => {
+    try {
+      await abrir(nuevo);
+      return null;
+    } catch (e) {
+      return e.message;
+    }
+  };
 
   const entrar = async (acceso) => {
     const { data, error } = await supabase.auth.signInWithPassword(acceso);
     if (error) return mensajeAcceso(error);
-    await abrir(data.user);
-    return null;
+    return abrirOExplicar(data.user);
   };
 
   const crear = async (acceso, datos) => {
@@ -103,8 +145,7 @@ export const useSesion = () => {
     if (errorPerfil) return "Tu cuenta se creó, pero no pudimos guardar tus datos: " + errorPerfil.message;
     if (!data.session) return "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.";
 
-    await abrir(data.user);
-    return null;
+    return abrirOExplicar(data.user);
   };
 
   // Envía el correo con el enlace para crear una contraseña nueva.
@@ -153,5 +194,5 @@ export const useSesion = () => {
     return null;
   };
 
-  return { lista, usuario, perfil, recuperando, entrar, crear, recuperar, guardarClave, guardarPerfil, cerrar, eliminarCuenta };
+  return { lista, sinConexion, reintentar: iniciar, usuario, perfil, recuperando, entrar, crear, recuperar, guardarClave, guardarPerfil, cerrar, eliminarCuenta };
 };

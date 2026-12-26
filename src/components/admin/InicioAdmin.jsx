@@ -1,3 +1,4 @@
+import { SiluetasLista } from "../Siluetas";
 import TarjetaSolicitud from "./TarjetaSolicitud";
 import { IconoBalon, IconoBrujula, IconoCalendario, IconoChevron, IconoPin } from "../iconos";
 import { FondoFoto } from "../piezas";
@@ -48,7 +49,7 @@ export default function InicioAdmin({ perfil, panel, solicitudes, campana, onRes
         </div>
         <h1 className="mt-10 text-[28px] font-semibold leading-tight break-words">{recinto?.name || "Tu recinto"}</h1>
 
-        {!panel && <p className="mt-10 text-center text-zinc-400">Cargando tu recinto…</p>}
+        {!panel && <SiluetasLista texto="Cargando tu recinto…" cantidad={2} />}
 
         {pendiente && (
           <section className="mt-6 rounded-3xl border border-[#e8b65a]/40 bg-[#1f1a10] p-5">

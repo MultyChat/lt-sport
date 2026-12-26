@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import SelectorCiudad from "./SelectorCiudad";
 import BarraInferior from "./BarraInferior";
 import { FiltroDeportes, FondoFoto } from "./piezas";
+import { SiluetasCarrusel } from "./Siluetas";
 import { IconoChevron, IconoMas, IconoPin } from "./iconos";
 import {
   ESTILO_DEPORTE,
@@ -10,6 +11,8 @@ import {
   tipoDeporte,
 } from "../lib/deportes";
 import { fotoEquipo } from "../lib/fotos";
+import { esDeMiNivel, nivelEn } from "../lib/niveles";
+import { ir } from "../lib/ruta";
 import { ciudadCercana } from "../data/mapaCiudades";
 import { distanciaMetros, pedirUbicacion, puntoDe, textoDistancia } from "../lib/geo";
 
@@ -33,7 +36,9 @@ function Encabezado({ zona, campana, onCambiarCiudad, onUbicarme }) {
   );
 }
 
-function TarjetaPartido({ partido, metros, onAbrir }) {
+const claseCarrusel = "mt-4 -mx-6 px-6 flex gap-3 overflow-x-auto snap-x scroll-pl-6 sin-scroll pb-2";
+
+function TarjetaPartido({ partido, metros, nivel, onAbrir }) {
   const estilo = ESTILO_DEPORTE[tipoDeporte(partido.sport)];
   const jugadores = partido.match_participants?.length ?? 0;
 
@@ -43,12 +48,10 @@ function TarjetaPartido({ partido, metros, onAbrir }) {
       className="snap-start shrink-0 w-[150px] text-left rounded-2xl overflow-hidden bg-[#1a1815] border border-white/5 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
     >
       <div className="relative h-[100px]">
-        <img
-          src={estilo.foto}
-          alt=""
-          className="w-full h-full object-cover scale-110"
-          loading="lazy"
-        />
+        {/* La foto va ampliada: se recorta aquí para que no asome bajo la sombra */}
+        <div className="absolute inset-0 overflow-hidden">
+          <img src={estilo.foto} alt="" className="w-full h-full object-cover scale-110" loading="lazy" />
+        </div>
         {/* Sombra inferior para que la foto se funda con la tarjeta */}
         <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#1a1815] to-transparent" />
         <span
@@ -60,9 +63,9 @@ function TarjetaPartido({ partido, metros, onAbrir }) {
       </div>
 
       <div className="px-3 pt-5 pb-3">
-        <p className="text-[13px] text-zinc-100 truncate">
-          {partido.sport} · {etiquetaDia(partido.match_date)}
-          {partido.start_time ? ` · ${partido.start_time.slice(0, 5)}` : ""}
+        <p className="text-[15px] font-medium text-zinc-100 truncate">{partido.sport}</p>
+        <p className="mt-0.5 text-[13px] text-[#f6cf86] truncate">
+          {[etiquetaDia(partido.match_date), partido.start_time?.slice(0, 5)].filter(Boolean).join(" · ")}
         </p>
         <p className="mt-1.5 flex items-center gap-1 text-[13px] text-zinc-400 truncate">
           <IconoPin className="w-3.5 h-3.5 shrink-0 text-[#e8b65a]" />
@@ -72,6 +75,7 @@ function TarjetaPartido({ partido, metros, onAbrir }) {
           {jugadores}/{partido.max_players} jugadores
           {metros != null && ` · a ${textoDistancia(metros)}`}
         </p>
+        {nivel && <p className="mt-2 inline-block rounded-full bg-[#e8b65a]/15 px-2 py-0.5 text-[12px] text-[#f6cf86]">{nivel}</p>}
       </div>
     </button>
   );
@@ -82,6 +86,7 @@ export default function HomeJugador({
   partidos, // ya vienen filtrados por la zona
   carga, // { cargando, error, recargar }
   campana,
+  perfil,
   zona, // { ciudad, punto }: punto solo si la persona compartió su ubicación
   onZona,
   onCrearPartido,
@@ -137,6 +142,12 @@ export default function HomeJugador({
       .sort((a, b) => (a.metros ?? Infinity) - (b.metros ?? Infinity) || 0);
   }, [partidos, filtro, zona.punto]);
 
+  // Donde todavía queda lugar y juega gente de su nivel.
+  const deMiNivel = visibles.filter(
+    ({ partido }) => esDeMiNivel(perfil, partido) && partido.match_participants.length < partido.max_players
+  );
+  const sinNivel = perfil && Object.keys(perfil.niveles ?? {}).length === 0;
+
   const encabezado = (
     <Encabezado
       campana={campana}
@@ -186,10 +197,8 @@ export default function HomeJugador({
             </button>
           </div>
 
-          <div className="mt-4 -mx-6 px-6 flex gap-3 overflow-x-auto snap-x scroll-pl-6 sin-scroll pb-2">
-            {carga.cargando && (
-              <p className="text-zinc-400 text-sm py-10">Buscando partidos…</p>
-            )}
+          <div className={claseCarrusel}>
+            {carga.cargando && <SiluetasCarrusel />}
 
             {!carga.cargando && visibles.length === 0 && (
               <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6 text-center">
@@ -214,6 +223,37 @@ export default function HomeJugador({
               ))}
           </div>
         </section>
+
+        {deMiNivel.length > 0 && (
+          <section className="mt-8" aria-labelledby="titulo-nivel">
+            <h2 id="titulo-nivel" className="text-lg font-medium">Para tu nivel</h2>
+            <p className="mt-1 text-sm text-zinc-400">Se juntan personas que juegan como tú.</p>
+            <div className={claseCarrusel}>
+              {deMiNivel.map(({ partido, metros }) => (
+                <TarjetaPartido
+                  key={partido.id}
+                  partido={partido}
+                  metros={metros}
+                  nivel={nivelEn(perfil, partido.sport)}
+                  onAbrir={onAbrirPartido}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {sinNivel && !carga.cargando && (
+          <button
+            onClick={() => ir("/perfil")}
+            className="mt-6 flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-[#1a1815] p-4 text-left hover:border-[#e8b65a]/50 focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] text-zinc-100">¿Cuál es tu nivel?</span>
+              <span className="mt-0.5 block text-sm text-zinc-400">Indícalo y te mostramos partidos con gente que juega como tú.</span>
+            </span>
+            <IconoChevron dir="right" className="h-5 w-5 shrink-0 text-[#e8b65a]" />
+          </button>
+        )}
 
         {/* Acción principal */}
         <button

@@ -1,3 +1,4 @@
+import { SiluetasLista } from "../Siluetas";
 import TarjetaSolicitud from "./TarjetaSolicitud";
 import { EncabezadoPantalla, SinResultados } from "../piezas";
 
@@ -15,7 +16,7 @@ export default function Solicitudes({ solicitudes, cargando, onResponder, onVolv
             ))}
           </ul>
         ) : cargando ? (
-          <p className="mt-16 text-center text-zinc-400">Cargando solicitudes…</p>
+          <SiluetasLista texto="Cargando solicitudes…" cantidad={2} />
         ) : (
           <SinResultados texto="Estás al día, no hay solicitudes por responder." boton="Ver agenda" onClick={onAgenda} />
         )}

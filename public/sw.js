@@ -1,6 +1,26 @@
-// Recibe las notificaciones aunque la app esté cerrada. No guarda páginas ni datos.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+// Recibe las notificaciones aunque la app esté cerrada, y muestra una pantalla propia si se
+// abre sin internet. No guarda datos ni otras páginas: siempre se usa la última versión.
+const SIN_CONEXION = "/sin-conexion.html";
+const GUARDADO = "sin-conexion-1"; // cambiar el número si cambia esa página
+
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  // Si no se puede guardar, las notificaciones funcionan igual.
+  e.waitUntil(caches.open(GUARDADO).then((c) => c.add(SIN_CONEXION)).catch(() => {}));
+});
+self.addEventListener("activate", (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((nombres) => Promise.all(nombres.filter((n) => n !== GUARDADO).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim())
+  )
+);
+
+self.addEventListener("fetch", (e) => {
+  if (e.request.mode !== "navigate") return;
+  e.respondWith(fetch(e.request).catch(async () => (await caches.match(SIN_CONEXION)) ?? Response.error()));
+});
 
 self.addEventListener("push", (e) => {
   let aviso = {};

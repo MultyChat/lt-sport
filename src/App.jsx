@@ -1,23 +1,50 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import Acceso from "./components/Acceso";
 import BarraInferior from "./components/BarraInferior";
 import ClaveNueva from "./components/ClaveNueva";
+import AvisoSinConexion from "./components/AvisoSinConexion";
 import EstadoCarga from "./components/EstadoCarga";
+import LimiteError from "./components/LimiteError";
 import Mensajes from "./components/Mensajes";
-import PaginaAdministrador from "./paginas/Administrador";
+import PantallaFalla from "./components/PantallaFalla";
+import Portada from "./components/Portada";
 import { PaginaInicio, PaginaMapa } from "./paginas/Inicio";
-import PaginaAvisos from "./paginas/Avisos";
-import PaginaPartido from "./paginas/Partido";
 import PaginaPrivacidad from "./paginas/Privacidad";
-import PaginaPerfil from "./paginas/Perfil";
-import { PaginaCrearPartido, PaginaExplorar, PaginaMisPartidos } from "./paginas/Partidos";
-import { PaginaBuscarCancha, PaginaMisReservas, PaginaRecinto, PaginaReserva } from "./paginas/Reservas";
 import { panelAdmin } from "./datos/recintos";
 import { useCarga } from "./lib/carga";
 import { yaEmpezo } from "./lib/horas";
 import { useRecibirNotificaciones } from "./lib/notificaciones";
 import { comparar, ir, useRuta } from "./lib/ruta";
 import { avisoDeAcceso, useSesion } from "./lib/sesion";
+
+// Lo primero que se descarga es el acceso y el inicio. El resto llega después, sin que
+// nadie espere: apenas la app está abierta se adelanta la descarga (ver "adelantar").
+const PAGINAS = {
+  Administrador: () => import("./paginas/Administrador"),
+  Avisos: () => import("./paginas/Avisos"),
+  Partido: () => import("./paginas/Partido"),
+  Partidos: () => import("./paginas/Partidos"),
+  Perfil: () => import("./paginas/Perfil"),
+  Reservas: () => import("./paginas/Reservas"),
+};
+const pagina = (archivo, nombre = "default") => lazy(() => PAGINAS[archivo]().then((m) => ({ default: m[nombre] })));
+const PaginaAdministrador = pagina("Administrador");
+const PaginaAvisos = pagina("Avisos");
+const PaginaPartido = pagina("Partido");
+const PaginaPerfil = pagina("Perfil");
+const PaginaCrearPartido = pagina("Partidos", "PaginaCrearPartido");
+const PaginaExplorar = pagina("Partidos", "PaginaExplorar");
+const PaginaMisPartidos = pagina("Partidos", "PaginaMisPartidos");
+const PaginaBuscarCancha = pagina("Reservas", "PaginaBuscarCancha");
+const PaginaMisReservas = pagina("Reservas", "PaginaMisReservas");
+const PaginaRecinto = pagina("Reservas", "PaginaRecinto");
+const PaginaReserva = pagina("Reservas", "PaginaReserva");
+
+// Si alguna falla no importa: se vuelve a pedir al abrirla.
+const adelantar = (esAdmin) =>
+  Object.entries(PAGINAS).forEach(([archivo, cargar]) => {
+    if (archivo !== "Administrador" || esAdmin) cargar().catch(() => {});
+  });
 
 // Pantallas del administrador: al entrar a cualquiera se actualizan sus datos.
 const VISTAS_ADMIN = {
@@ -53,6 +80,12 @@ function AppConSesion({ sesion }) {
   }, [ruta, retrocede]);
 
   const esAdmin = perfil?.role === "venue_admin";
+  useEffect(() => {
+    if (navigator.connection?.saveData) return; // la persona pidió gastar menos datos
+    const espera = setTimeout(() => adelantar(esAdmin), 1500);
+    return () => clearTimeout(espera);
+  }, [esAdmin]);
+
   const panel = useCarga(esAdmin ? `panel-${usuario.id}` : null, () => panelAdmin(usuario.id), ruta in VISTAS_ADMIN ? ruta : "");
   // Solicitudes que todavía se pueden responder.
   const solicitudes = (panel.datos?.reservas ?? []).filter(
@@ -132,6 +165,13 @@ function AppConSesion({ sesion }) {
     break;
   }
 
+  // Con "key", una pantalla que falla no impide abrir las demás desde la barra.
+  contenido = (
+    <LimiteError key={ruta}>
+      <Suspense fallback={<div className="min-h-screen bg-[#0b0a08]" />}>{contenido}</Suspense>
+    </LimiteError>
+  );
+
   if (!conBarra) return contenido;
   return (
     <>
@@ -151,8 +191,16 @@ export default function App() {
   }, [enPrivacidad]);
 
   let contenido = <AppConSesion key={sesion.usuario?.id} sesion={sesion} />;
-  if (!sesion.lista) contenido = <div className="min-h-screen bg-[#0b0a08]" />;
-  else if (!sesion.usuario) {
+  if (!sesion.lista) contenido = <Portada />;
+  else if (sesion.sinConexion) {
+    contenido = (
+      <PantallaFalla
+        titulo="No pudimos conectarnos"
+        texto="Revisa tu internet. Tu sesión sigue abierta y entraremos apenas vuelva la conexión."
+        onReintentar={sesion.reintentar}
+      />
+    );
+  } else if (!sesion.usuario) {
     // La política se lee sin perder lo que ya se escribió en el formulario.
     contenido = (
       <>
@@ -173,6 +221,7 @@ export default function App() {
   return (
     <>
       {contenido}
+      <AvisoSinConexion />
       <Mensajes />
     </>
   );

@@ -35,7 +35,7 @@ const PUNTOS = [
   },
   {
     titulo: "Servicios que nos ayudan",
-    texto: "Supabase guarda las cuentas y los datos, Vercel publica la app, CARTO dibuja el mapa y Google entrega la tipografía. Las notificaciones pasan por el servicio de tu navegador (Google, Apple, Mozilla o Microsoft). Pueden procesar datos fuera de Chile.",
+    texto: "Supabase guarda las cuentas y los datos, Vercel publica la app y CARTO dibuja el mapa. Las notificaciones pasan por el servicio de tu navegador (Google, Apple, Mozilla o Microsoft). Pueden procesar datos fuera de Chile.",
   },
   {
     titulo: "Tus derechos",

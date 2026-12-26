@@ -1,3 +1,4 @@
+import { SiluetasLista } from "../Siluetas";
 import { useState } from "react";
 import TiraDias from "../TiraDias";
 import { IconoChevron } from "../iconos";
@@ -31,7 +32,7 @@ export default function Agenda({ canchas, reservas, cargando, diasAtras, onVolve
 
         {!cancha ? (
           cargando ? (
-            <p className="mt-16 text-center text-zinc-400">Cargando agenda…</p>
+            <SiluetasLista texto="Cargando agenda…" cantidad={2} />
           ) : (
             <SinResultados texto="Agrega una cancha para ver su agenda." boton="Agregar cancha" onClick={onAgregarCancha} />
           )

@@ -14,3 +14,7 @@ Descargadas de Unsplash con licencia gratuita (https://unsplash.com/license): se
 | voley-playa.jpg | Miguel Teirlinck | https://unsplash.com/photos/VDkRsT649C0 |
 | tenis.jpg | Ben Hershey | https://unsplash.com/photos/K9HgyI3qmqA |
 | trofeo.jpg | Giorgio Trovato | https://unsplash.com/photos/_XTY6lD8jgM |
+
+`futbol.jpeg` y `basquet.jpeg` son las fotos originales que ya tenía la app; no vienen de Unsplash.
+
+La app usa copias livianas (webp, de 700 a 1100 px de ancho) en `src/assets/fotos/`.
