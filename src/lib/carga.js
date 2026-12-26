@@ -29,6 +29,12 @@ export const useCarga = (clave, cargar, momento = "") => {
     recargar();
   }, [recargar, momento]);
 
+  // Al recuperar internet se actualiza solo, sin tener que tocar "Reintentar".
+  useEffect(() => {
+    window.addEventListener("online", recargar);
+    return () => window.removeEventListener("online", recargar);
+  }, [recargar]);
+
   const datos = guardado.get(clave);
   const error = estado.clave === clave ? estado.error : "";
   return { datos, error, cargando: datos === undefined && !error, recargar };

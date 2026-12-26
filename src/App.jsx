@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import Acceso from "./components/Acceso";
 import BarraInferior from "./components/BarraInferior";
 import ClaveNueva from "./components/ClaveNueva";
+import AvisoSinConexion from "./components/AvisoSinConexion";
 import EstadoCarga from "./components/EstadoCarga";
+import LimiteError from "./components/LimiteError";
 import Mensajes from "./components/Mensajes";
+import PantallaFalla from "./components/PantallaFalla";
 import PaginaAdministrador from "./paginas/Administrador";
 import { PaginaInicio, PaginaMapa } from "./paginas/Inicio";
 import PaginaAvisos from "./paginas/Avisos";
@@ -132,6 +135,9 @@ function AppConSesion({ sesion }) {
     break;
   }
 
+  // Con "key", una pantalla que falla no impide abrir las demás desde la barra.
+  contenido = <LimiteError key={ruta}>{contenido}</LimiteError>;
+
   if (!conBarra) return contenido;
   return (
     <>
@@ -152,7 +158,15 @@ export default function App() {
 
   let contenido = <AppConSesion key={sesion.usuario?.id} sesion={sesion} />;
   if (!sesion.lista) contenido = <div className="min-h-screen bg-[#0b0a08]" />;
-  else if (!sesion.usuario) {
+  else if (sesion.sinConexion) {
+    contenido = (
+      <PantallaFalla
+        titulo="No pudimos conectarnos"
+        texto="Revisa tu internet. Tu sesión sigue abierta y entraremos apenas vuelva la conexión."
+        onReintentar={sesion.reintentar}
+      />
+    );
+  } else if (!sesion.usuario) {
     // La política se lee sin perder lo que ya se escribió en el formulario.
     contenido = (
       <>
@@ -173,6 +187,7 @@ export default function App() {
   return (
     <>
       {contenido}
+      <AvisoSinConexion />
       <Mensajes />
     </>
   );
