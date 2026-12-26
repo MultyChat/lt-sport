@@ -289,6 +289,33 @@ describe("reservar y cancelar una reserva", () => {
   });
 });
 
+describe("jugadores recomendados al crear", () => {
+  const total = () => screen.getByRole("group", { name: "Jugadores" }).textContent;
+
+  it("cada deporte propone su total, y se puede cambiar o volver a lo recomendado", async () => {
+    abrir("/partidos/nuevo");
+    const deporte = await screen.findByLabelText("Deporte");
+    for (const [nombre, cantidad] of [["Fútbol", 22], ["Fútbol 7", 14], ["Básquet", 10], ["Vóley", 12], ["Pádel", 4], ["Tenis", 2]]) {
+      fireEvent.change(deporte, { target: { value: nombre } });
+      expect(total()).toBe(String(cantidad));
+    }
+    fireEvent.change(deporte, { target: { value: "Fútbol 7" } });
+    await tocar("Un jugador menos");
+    expect(total()).toBe("13");
+    await tocar("Usar los 14 recomendados para Fútbol 7");
+    expect(total()).toBe("14");
+    screen.getByText("Recomendado para Fútbol 7. Puedes cambiarlo.");
+  });
+
+  it("al editar un partido se respeta su cupo", async () => {
+    respuestas.matches = { data: [partido({ creator_id: "yo", max_players: 16 })] };
+    abrir("/partido/p1/editar");
+    await boton("Guardar cambios");
+    expect(total()).toBe("16");
+    expect(screen.queryByText(/recomendad/i)).toBeNull();
+  });
+});
+
 describe("compartir con imagen", () => {
   afterEach(() => {
     delete navigator.canShare;

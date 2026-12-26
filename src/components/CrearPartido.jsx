@@ -13,7 +13,9 @@ import { chileRegions } from "../data/chileCities";
 import { CANCHAS } from "../data/canchas";
 import { useCerrarConAtras } from "../lib/ruta";
 
-const OPCIONES_DEPORTE = ["Fútbol", "Fútbol 7", "Básquet", "Vóley", "Pádel", "Tenis"];
+// Deportes que se pueden elegir, con el total de jugadores que se recomienda (los dos equipos).
+const RECOMENDADOS = { "Fútbol": 22, "Fútbol 7": 14, "Básquet": 10, "Vóley": 12, "Pádel": 4, "Tenis": 2 };
+const OPCIONES_DEPORTE = Object.keys(RECOMENDADOS);
 const MIN_JUGADORES = 2;
 const MAX_JUGADORES = 30;
 
@@ -172,6 +174,12 @@ export default function CrearPartido({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
 
+  const recomendado = RECOMENDADOS[deporte];
+  const elegirDeporte = (valor) => {
+    setDeporte(valor);
+    if (RECOMENDADOS[valor]) setJugadores(RECOMENDADOS[valor]);
+  };
+
   const minimo = Math.max(MIN_JUGADORES, inscritos);
 
   // Grupos de campos: cada uno completo enciende un punto más.
@@ -292,7 +300,7 @@ export default function CrearPartido({
                 id="cp-deporte"
                 value={deporte}
                 disabled={Boolean(partido)}
-                onChange={(e) => setDeporte(e.target.value)}
+                onChange={(e) => elegirDeporte(e.target.value)}
                 className={`w-full appearance-none rounded-2xl border border-white/10 bg-[#1f1c17] pl-12 pr-10 py-3.5 text-[15px] outline-none focus-visible:outline-2 focus-visible:outline-[#e8b65a] [color-scheme:dark] ${
                   deporte ? "text-zinc-100" : "text-zinc-400"
                 }`}
@@ -420,6 +428,19 @@ export default function CrearPartido({
                 {cuposLibres === 1 ? "Queda 1 cupo" : `Quedan ${cuposLibres} cupos`}
               </p>
             </div>
+            {!partido && recomendado && (
+              jugadores === recomendado ? (
+                <p className="mt-2 text-sm text-zinc-400">Recomendado para {deporte}. Puedes cambiarlo.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setJugadores(recomendado)}
+                  className="-mb-2 min-h-11 rounded text-sm text-[#e8b65a] hover:text-[#f6cf86] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+                >
+                  Usar los {recomendado} recomendados para {deporte}
+                </button>
+              )
+            )}
           </div>
 
           {/* ¿Quien organiza también juega? */}
