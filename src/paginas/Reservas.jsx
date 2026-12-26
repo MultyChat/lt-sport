@@ -37,7 +37,7 @@ export function PaginaReserva({ id }) {
   const carga = useCarga(`reserva-${id}`, () => verReserva(id));
   const alVolver = () => volver("/reservas");
   if (!carga.datos?.reserva) {
-    return <EstadoCarga titulo="Reserva" carga={carga} vacio="Esa reserva no existe o no tienes acceso." onVolver={alVolver} />;
+    return <EstadoCarga titulo="Reserva" detalle carga={carga} vacio="Esa reserva no existe o no tienes acceso." onVolver={alVolver} />;
   }
   return <PartidoReservado {...carga.datos} onVolver={alVolver} />;
 }

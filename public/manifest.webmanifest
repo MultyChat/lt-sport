@@ -14,5 +14,11 @@
     { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/capturas/inicio.jpg", "sizes": "824x1784", "type": "image/jpeg", "form_factor": "narrow", "label": "Partidos cerca de ti y de tu nivel" },
+    { "src": "/capturas/partido.jpg", "sizes": "824x1784", "type": "image/jpeg", "form_factor": "narrow", "label": "Los equipos en la cancha" },
+    { "src": "/capturas/mapa.jpg", "sizes": "824x1784", "type": "image/jpeg", "form_factor": "narrow", "label": "Partidos y canchas en el mapa" },
+    { "src": "/capturas/crear.jpg", "sizes": "824x1784", "type": "image/jpeg", "form_factor": "narrow", "label": "Crea un partido en un minuto" }
   ]
 }

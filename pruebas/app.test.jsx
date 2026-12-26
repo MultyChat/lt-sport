@@ -289,7 +289,45 @@ describe("reservar y cancelar una reserva", () => {
   });
 });
 
+describe("compartir con imagen", () => {
+  afterEach(() => {
+    delete navigator.canShare;
+  });
+
+  it("solo se ofrece si el teléfono puede, y si falla lo dice", async () => {
+    const { unmount } = abrir("/partido/p1");
+    await screen.findByText("Compartir por WhatsApp");
+    expect(screen.queryByText("Compartir con imagen")).toBeNull();
+    unmount();
+    navigator.canShare = () => true; // aquí no se puede dibujar: la imagen falla
+    abrir("/partido/p1");
+    await tocar("Compartir con imagen");
+    expect((await screen.findByRole("alert")).textContent).toContain("No pudimos compartir la imagen");
+    await boton("Compartir con imagen");
+  });
+});
+
 describe("inicio y navegación", () => {
+  it("destaca los partidos de mi nivel, e invita a indicarlo si falta", async () => {
+    const conNivel = (futbol) => ({ id: futbol, profiles: { niveles: { futbol } } });
+    respuestas.matches = {
+      data: [
+        partido({ location_text: "Cancha Uno", match_participants: [conNivel("avanzado")] }),
+        partido({ id: "p2", location_text: "Cancha Dos", match_participants: [conNivel("principiante")] }),
+      ],
+    };
+    const { unmount } = abrir("/");
+    await screen.findByText("¿Cuál es tu nivel?");
+    expect(screen.queryByText("Para tu nivel")).toBeNull();
+    unmount();
+    respuestas.profiles.data[0].niveles = { futbol: "avanzado" };
+    abrir("/");
+    const seccion = (await screen.findByText("Para tu nivel")).closest("section");
+    expect(seccion.textContent).toContain("Cancha Uno");
+    expect(seccion.textContent).not.toContain("Cancha Dos");
+    expect(screen.queryByText("¿Cuál es tu nivel?")).toBeNull();
+  });
+
   it("pide solo los partidos de la ciudad elegida", async () => {
     abrir("/");
     await screen.findByText("Partidos en Temuco");

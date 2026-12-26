@@ -9,6 +9,8 @@ import { ESTILO_DEPORTE, etiquetaDia, horario, tipoDeporte } from "../lib/deport
 import { estadoPartido } from "../lib/horas";
 import { formatoCLP, iniciales, nombreCorto } from "../lib/formato";
 import { claseSecundario } from "../lib/estilos";
+import { imagenPartido, puedeCompartirImagen } from "../lib/imagenPartido";
+import { mostrarMensaje } from "../lib/mensajes";
 import { enlaceComoLlegar, puntoDe } from "../lib/geo";
 import { nivelEn } from "../lib/niveles";
 import { useCerrarConAtras } from "../lib/ruta";
@@ -73,6 +75,7 @@ export default function DetallePartido({
 }) {
   const [uniendo, setUniendo] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [preparando, setPreparando] = useState(false); // la imagen para compartir
   const [verDetalle, setVerDetalle] = useState(false); // al terminar, primero va el resumen
   useCerrarConAtras(verDetalle, () => setVerDetalle(false));
 
@@ -125,6 +128,25 @@ export default function DetallePartido({
     } catch {
       setCopiado(false);
     }
+  };
+
+  const compartirImagen = async () => {
+    setPreparando(true);
+    try {
+      const imagen = await imagenPartido({
+        deporte: partido.sport,
+        fecha: fechaLarga(partido.match_date),
+        hora: horario(partido.start_time, partido.end_time),
+        lugar: [partido.location_text, partido.city].filter(Boolean).join(", "),
+        cupos: cupos === 0 ? "Lista de espera" : cupos === 1 ? "Queda 1 cupo" : `Quedan ${cupos} cupos`,
+        precio: partido.court_price === 0 ? "Gratis" : miParte ? `${formatoCLP(miParte)} por jugador` : "",
+      });
+      await navigator.share({ files: [imagen], text: mensaje });
+    } catch (e) {
+      // AbortError: la persona cerró el menú de compartir.
+      if (e.name !== "AbortError") mostrarMensaje("No pudimos compartir la imagen. Usa el botón de WhatsApp.", "error");
+    }
+    setPreparando(false);
   };
 
   let textoBoton = "Unirme al partido";
@@ -338,11 +360,16 @@ export default function DetallePartido({
               {copiado ? "Copiado" : "Copiar"}
             </button>
           </div>
+          {puedeCompartirImagen() && (
+            <button onClick={compartirImagen} disabled={preparando} className="mt-3 min-h-11 w-full rounded-2xl border border-[#e8b65a]/50 bg-[#1f1a12] px-4 py-3 text-[15px] text-[#f6cf86] hover:border-[#e8b65a] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-[#e8b65a]">
+              {preparando ? "Preparando imagen…" : "Compartir con imagen"}
+            </button>
+          )}
           <a
             href={`https://wa.me/?text=${encodeURIComponent(mensaje)}`}
             target="_blank"
             rel="noreferrer"
-            className="mt-3 flex min-h-11 items-center justify-center rounded-2xl border border-[#e8b65a]/50 px-4 py-3 text-[15px] text-[#f6cf86] hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
+            className="mt-3 flex min-h-11 items-center justify-center rounded-2xl border border-white/15 px-4 py-3 text-[15px] text-zinc-200 hover:border-[#e8b65a] focus-visible:outline-2 focus-visible:outline-[#e8b65a]"
           >
             Compartir por WhatsApp
           </a>

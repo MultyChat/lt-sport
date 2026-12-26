@@ -9,7 +9,7 @@ import { ir, volver } from "../lib/ruta";
 // El mapa (MapLibre) pesa bastante: se descarga solo al abrir esa pantalla.
 const SeccionMapa = lazy(() => import("../components/mapa/SeccionMapa"));
 
-export function PaginaInicio({ usuario, zona, onZona, acciones, navegacion, onCerrarSesion }) {
+export function PaginaInicio({ usuario, perfil, zona, onZona, acciones, navegacion, onCerrarSesion }) {
   const lugar = [zona.ciudad, ...(zona.punto ?? []).map((n) => n.toFixed(3))].join("/");
   const carga = useCarga(`inicio-${usuario.id}-${lugar}`, () => partidosProximos(zona));
 
@@ -17,6 +17,7 @@ export function PaginaInicio({ usuario, zona, onZona, acciones, navegacion, onCe
     <HomeJugador
       partidos={(carga.datos ?? []).filter((p) => p.creator_id !== usuario.id)} // los propios están en "Mis partidos"
       carga={carga}
+      perfil={perfil}
       zona={zona}
       onZona={onZona}
       navegacion={navegacion}

@@ -29,7 +29,7 @@ export default function PaginaPartido({ id, vista, usuario, navegacion }) {
   const atras = () => volver(vista === "detalle" ? "/" : `/partido/${id}`);
 
   if (!datos?.partido) {
-    return <EstadoCarga titulo="Partido" carga={carga} vacio="Ese partido no existe o ya no está disponible." onVolver={atras} />;
+    return <EstadoCarga titulo="Partido" detalle carga={carga} vacio="Ese partido no existe o ya no está disponible." onVolver={atras} />;
   }
 
   const { partido, participantes, espera, control, asistencia } = datos;

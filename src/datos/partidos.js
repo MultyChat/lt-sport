@@ -5,6 +5,7 @@ import { mensajeDe } from "../lib/errores";
 import { estadoPartido, hoy } from "../lib/horas";
 
 const CON_INSCRITOS = "*, match_participants ( id )";
+const CON_NIVELES = "*, match_participants ( id, profiles ( niveles ) )";
 const RADIO_GRADOS = 0.27; // unos 30 km
 
 // Los que todavía no empiezan. Con "zona" ({ ciudad, punto }), solo los de esa ciudad
@@ -12,7 +13,7 @@ const RADIO_GRADOS = 0.27; // unos 30 km
 export const partidosProximos = async (zona = null) => {
   let consulta = supabase
     .from("matches")
-    .select(CON_INSCRITOS)
+    .select(CON_NIVELES)
     .eq("status", "active")
     .is("cancelled_at", null) // migración 006
     .gte("match_date", hoy());
