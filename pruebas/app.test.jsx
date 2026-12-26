@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, configure, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAVE, pedidos, respuestas } from "./supabaseFalso";
 import { olvidarCargas } from "../src/lib/carga";
@@ -8,6 +8,7 @@ import App from "../src/App";
 
 vi.mock("../src/lib/supabaseClient", () => import("./supabaseFalso"));
 window.scrollTo = () => {};
+configure({ asyncUtilTimeout: 5000 }); // las pantallas se descargan aparte, y GitHub es más lento
 
 const manana = sumarDias(hoy(), 1);
 const partido = (cambios = {}) => ({

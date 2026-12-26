@@ -1,6 +1,6 @@
 // Utilidades de deportes y fechas compartidas por el Home y el Mapa.
-import fotoFutbol from "../assets/deportes/futbol.jpeg";
-import fotoBasquet from "../assets/deportes/basquet.jpeg";
+import fotoFutbol from "../assets/fotos/futbol.webp";
+import fotoBasquet from "../assets/fotos/basquet.webp";
 import fotoVoley from "../assets/fotos/voley.webp";
 import fotoPadel from "../assets/fotos/padel.webp";
 import fotoTenis from "../assets/fotos/tenis.webp";

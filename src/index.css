@@ -1,8 +1,9 @@
 @import "tailwindcss";
+@import "@fontsource-variable/outfit";
 
-/* Fuente del diseño nuevo (se carga en index.html) */
+/* Fuente del diseño. Va dentro de la app: no se pide a otro sitio. */
 @theme {
-  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Carruseles horizontales sin barra de scroll visible */
@@ -59,7 +60,7 @@
   border-radius: 9999px;
   background: #f4f4f5;
   color: #0d0c0a;
-  font: 600 12px/20px Outfit, sans-serif;
+  font: 600 12px/20px "Outfit Variable", sans-serif;
   text-align: center;
 }
 

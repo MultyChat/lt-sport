@@ -70,9 +70,9 @@ export const useSesion = () => {
   const [sinConexion, setSinConexion] = useState(false); // no se pudo saber si hay sesión
   const [recuperando, setRecuperando] = useState(VIENE_A_RECUPERAR); // falta elegir la clave nueva
 
-  // Lanza un Error si no se pudo cargar el perfil.
-  const abrir = async (nuevo) => {
-    const suyo = await miPerfil(nuevo.id);
+  // Lanza un Error si no se pudo cargar el perfil. "pedido" es el perfil ya solicitado.
+  const abrir = async (nuevo, pedido = miPerfil(nuevo.id)) => {
+    const suyo = await pedido;
     if (!suyo) mostrarMensaje("Tu cuenta no tiene perfil. Escríbenos para arreglarlo.", "error");
     setPerfil(suyo);
     await atenderInvitacion(nuevo.id);
@@ -84,9 +84,18 @@ export const useSesion = () => {
     setLista(false);
     setSinConexion(false);
     try {
-      const { data, error } = await supabase.auth.getUser();
-      if (error?.name === "AuthRetryableFetchError") throw error;
-      if (data.user) await abrir(data.user);
+      // La sesión guardada dice quién es: se pide su perfil mientras se confirma que siga vigente.
+      const guardada = await supabase.auth.getSession();
+      if (guardada.error?.name === "AuthRetryableFetchError") throw guardada.error;
+      if (guardada.data.session) {
+        const pedido = miPerfil(guardada.data.session.user.id);
+        pedido.catch(() => {}); // si la sesión ya no sirve, este fallo no importa
+        // getUser bloquea la sesión hasta que responde el servidor: se le da el paso a lo anterior.
+        await new Promise((listo) => setTimeout(listo));
+        const { data, error } = await supabase.auth.getUser();
+        if (error?.name === "AuthRetryableFetchError") throw error;
+        if (data.user) await abrir(data.user, pedido);
+      }
     } catch (e) {
       console.error(e);
       setSinConexion(true);

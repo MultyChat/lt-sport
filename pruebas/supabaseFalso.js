@@ -41,7 +41,7 @@ export const supabase = {
     const { data = null, error = null } = respuestas[`rpc.${nombre}`] ?? {};
     return { data, error };
   },
-  auth: { getUser: async () => ({ data: { user: USUARIO } }), signOut: async () => ({}), signInWithPassword: async ({ password }) => ({
+  auth: { getSession: async () => ({ data: { session: { user: USUARIO } }, error: null }), getUser: async () => ({ data: { user: USUARIO } }), signOut: async () => ({}), signInWithPassword: async ({ password }) => ({
     data: { user: USUARIO },
     error: password === CLAVE ? null : { code: "invalid_credentials" },
   }) },

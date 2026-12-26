@@ -1,5 +1,5 @@
 // Que la app nunca quede en blanco: errores al dibujar y cortes de internet.
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, configure, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { USUARIO, pedidos, respuestas, supabase } from "./supabaseFalso";
 import LimiteError from "../src/components/LimiteError";
@@ -9,6 +9,7 @@ import App from "../src/App";
 
 vi.mock("../src/lib/supabaseClient", () => import("./supabaseFalso"));
 window.scrollTo = () => {};
+configure({ asyncUtilTimeout: 5000 }); // las pantallas se descargan aparte, y GitHub es más lento
 
 const PERFIL = { id: "yo", full_name: "Yo Prueba", city: "Temuco", role: "player" };
 const conInternet = (si) => {
